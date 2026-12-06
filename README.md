@@ -44,7 +44,7 @@ gradlew :composeApp:run
 To build an installer for the current OS (`.msi`, `.dmg` or `.deb`), run `gradlew :composeApp:packageDistributionForCurrentOS`.
 
 ### macOS (built in the cloud)
-GitHub Actions builds `TicTacToe-1.0.0.dmg` on a Mac on every push. Download it from the run's **TicTacToe-macos-dmg** artifact. The app is built for Apple Silicon (M1 and later).
+GitHub Actions builds `TicTacToe-1.0.0.dmg` on a Mac on every push to `master`. Download it from the run's **TicTacToe-macos-dmg** artifact, or from the GitHub Release for a version tag. The app is built for Apple Silicon (M1 and later).
 
 The app is unsigned, so macOS will block it the first time you open it. To get past that:
 - Right-click the app, choose **Open**, then confirm.
@@ -53,10 +53,14 @@ The app is unsigned, so macOS will block it the first time you open it. To get p
 Signing and notarizing the app would remove that warning, but it needs a paid Apple Developer account.
 
 ## iPhone
-iOS apps can only be compiled on macOS. On every push, GitHub Actions ([.github/workflows/build.yml](.github/workflows/build.yml)) does three things:
-- builds the app for the **iOS Simulator** (unsigned)
-- runs the shared tests on iOS
-- uploads `TicTacToe-ios-simulator.zip` as an artifact (the Android APK is uploaded too)
+iOS apps can only be compiled on macOS. GitHub Actions ([.github/workflows/main-artifacts.yml](.github/workflows/main-artifacts.yml)) builds an unsigned **iOS Simulator** app and IPA. On pushes to `master`, these are available as Actions artifacts. On a version tag, they are attached to a GitHub Release along with Android, macOS, and Windows builds.
+
+To publish the first release, create and push a version tag on the commit you want to publish:
+```
+git tag v1.0.0
+git push origin v1.0.0
+```
+The workflow builds all four platforms and creates a GitHub Release with the resulting files. The simulator app is for the iOS Simulator; the unsigned IPA cannot be installed on a real iPhone until it is signed.
 
 **Run the CI build in the Simulator (on a Mac):**
 ```

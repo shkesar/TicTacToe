@@ -154,3 +154,25 @@ fun PillButton(
         Text(text, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
     }
 }
+
+/** Small pill that shows an on/off setting (or, with [on] = null, a plain action). */
+@Composable
+fun ToggleChip(label: String, on: Boolean?, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val accent by animateColorAsState(if (on == false) Neon.Muted else Neon.Cyan, label = "chip")
+    Box(
+        modifier
+            .clip(Pill)
+            .background(Color.White.copy(alpha = if (on == true) 0.10f else 0.04f))
+            .border(1.dp, accent.copy(alpha = if (on == false) 0.25f else 0.6f), Pill)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 7.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        val text = when (on) {
+            true -> "$label: On"
+            false -> "$label: Off"
+            null -> label
+        }
+        Text(text, color = if (on == false) Neon.Muted else Neon.Text, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+    }
+}

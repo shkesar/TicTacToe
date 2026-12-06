@@ -24,7 +24,12 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -37,23 +42,69 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.min
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @Composable
 fun App() {
     val state = rememberSaveable(saver = GameState.Saver) { GameState() }
+    val prefs = remember { Prefs(createKeyValueStore()) }
     val haptics = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
+    var showStats by rememberSaveable { mutableStateOf(false) }
 
-    // AI moves after a short "thinking" pause. Any change of board/round/mode restarts
-    // (and so cancels) a pending move — e.g. tapping New Round while the AI thinks.
-    LaunchedEffect(state.board, state.current, state.mode, state.difficulty, state.round) {
-        if (state.isAiTurn) {
-            delay(450)
-            state.playAiMove()
+    // Audio setup can be slow (opening the device), so load the sounds off the main thread.
+    var sound by remember { mutableStateOf<SoundPlayer?>(null) }
+    LaunchedEffect(Unit) {
+        sound = withContext(Dispatchers.Default) { createSoundPlayer(Synth.all()) }
+    }
+    fun playSound(sfx: Sfx) {
+        if (prefs.sound) sound?.play(sfx)
+    }
+
+    /** Every move, human or AI, goes through here: sounds, stats, then end-of-round feedback. */
+    fun move(index: Int) {
+        val mover = state.current
+        val vanishes = state.vanishingCell != null
+        val ended = state.play(index)
+        playSound(if (mover == Player.X) Sfx.PLACE_X else Sfx.PLACE_O)
+        if (vanishes) playSound(Sfx.VANISH)
+        if (!ended) return
+
+        val winner = state.winner
+        prefs.recordRound(state.mode, state.variant, state.difficulty, winner)
+        if (winner != null && prefs.haptics) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+        scope.launch {
+            delay(180)
+            playSound(
+                when {
+                    winner == null -> Sfx.DRAW
+                    state.mode == Mode.VS_AI && winner == GameState.AI_PLAYER -> Sfx.LOSE
+                    else -> Sfx.WIN
+                }
+            )
         }
     }
-    LaunchedEffect(state.winner, state.round) {
-        if (state.winner != null) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+
+    // AI moves after a short "thinking" pause, worked out off the main thread. Any change
+    // of board/round/mode restarts (and so cancels) a pending move — e.g. tapping New
+    // Round while the AI thinks.
+    LaunchedEffect(state.game, state.current, state.mode, state.difficulty, state.variant, state.round) {
+        if (state.isAiTurn) coroutineScope {
+            val game = state.game
+            val ai = AI.forDifficulty(state.difficulty)
+            val next = async(Dispatchers.Default) { ai.nextMove(game, GameState.AI_PLAYER) }
+            delay(450)
+            move(next.await())
+        }
+    }
+    // Solve Infinite mode in the background as soon as it's picked, ready for Hard.
+    LaunchedEffect(state.variant) {
+        if (state.variant == Variant.INFINITE) withContext(Dispatchers.Default) { InfiniteSolver.warmUp() }
     }
 
     MaterialTheme(colorScheme = darkColorScheme()) {
@@ -73,6 +124,13 @@ fun App() {
                     options = Mode.entries.map { it.label },
                     selected = state.mode.ordinal,
                     onSelect = { state.selectMode(Mode.entries[it]) },
+                )
+
+                SegmentedControl(
+                    options = Variant.entries.map { it.label },
+                    selected = state.variant.ordinal,
+                    onSelect = { state.selectVariant(Variant.entries[it]) },
+                    compact = true,
                 )
 
                 AnimatedVisibility(state.mode == Mode.VS_AI) {
@@ -95,8 +153,8 @@ fun App() {
                         state = state,
                         onTap = { i ->
                             if (state.canPlay(i)) {
-                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                state.play(i)
+                                if (prefs.haptics) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                move(i)
                             }
                         },
                         modifier = Modifier.size(boardSize),
@@ -109,6 +167,21 @@ fun App() {
                     PillButton("New Round", onClick = state::newRound, primary = true)
                     PillButton("Reset Score", onClick = state::resetScores)
                 }
+
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ToggleChip("Sound", prefs.sound, onClick = prefs::toggleSound)
+                    if (hasHaptics) ToggleChip("Haptics", prefs.haptics, onClick = prefs::toggleHaptics)
+                    ToggleChip("Stats", on = null, onClick = { showStats = true })
+                }
+            }
+
+            AnimatedVisibility(showStats, enter = fadeIn(), exit = fadeOut()) {
+                StatsPanel(
+                    stats = prefs.stats,
+                    initialVariant = state.variant,
+                    onReset = prefs::resetStats,
+                    onClose = { showStats = false },
+                )
             }
         }
     }
@@ -165,8 +238,8 @@ private fun StatusText(state: GameState) {
         winner == Player.O -> (if (vsAI) "AI wins, try again!" else "Player O wins!") to Neon.Magenta
         state.isDraw -> "It's a draw!" to Neon.Text
         state.isAiTurn -> "AI is thinking…" to Neon.Muted
-        vsAI -> "Your turn" to Neon.Text
-        else -> "Player ${state.current}'s turn" to state.current.color
+        vsAI -> "Your turn${anyBoard(state)}" to Neon.Text
+        else -> "Player ${state.current}'s turn${anyBoard(state)}" to state.current.color
     }
 
     AnimatedContent(
@@ -176,4 +249,10 @@ private fun StatusText(state: GameState) {
     ) { (text, color) ->
         Text(text, color = color, fontSize = 20.sp, fontWeight = FontWeight.Bold)
     }
+}
+
+/** Ultimate: a hint when the player to move may pick any open board. */
+private fun anyBoard(state: GameState): String {
+    val ultimate = state.game as? UltimatePosition ?: return ""
+    return if (ultimate.active == null) " · any board" else ""
 }

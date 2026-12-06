@@ -1,5 +1,9 @@
 package github.shkesar.tictactoe
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
@@ -9,6 +13,9 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.keyframes
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -22,6 +29,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -47,7 +55,15 @@ private val BoardGap = 12.dp
 
 @Composable
 fun GameBoard(state: GameState, onTap: (Int) -> Unit, modifier: Modifier = Modifier) {
+    val ultimate = state.game as? UltimatePosition
+    if (ultimate != null) UltimateBoard(state, ultimate, onTap, modifier) else SingleBoard(state, onTap, modifier)
+}
+
+/** The 3x3 board for Classic and Infinite. */
+@Composable
+private fun SingleBoard(state: GameState, onTap: (Int) -> Unit, modifier: Modifier = Modifier) {
     val line = state.winningLine
+    val vanishing = state.vanishingCell
 
     // Shake the whole board when a round ends in a draw.
     val shake = remember { Animatable(0f) }
@@ -78,6 +94,7 @@ fun GameBoard(state: GameState, onTap: (Int) -> Unit, modifier: Modifier = Modif
                             player = state.board[i],
                             winning = line?.contains(i) == true,
                             dimmed = line != null && i !in line,
+                            vanishing = i == vanishing,
                             onClick = { onTap(i) },
                             modifier = Modifier.weight(1f).fillMaxHeight(),
                         )
@@ -96,6 +113,7 @@ private fun Tile(
     player: Player?,
     winning: Boolean,
     dimmed: Boolean,
+    vanishing: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -103,6 +121,8 @@ private fun Tile(
     val pressed by interaction.collectIsPressedAsState()
     val pressScale by animateFloatAsState(if (pressed && player == null) 0.92f else 1f, label = "press")
     val alpha by animateFloatAsState(if (dimmed) 0.35f else 1f, tween(350), label = "dim")
+    // Infinite mode: the mark that goes next is shown faded, as a warning.
+    val markAlpha by animateFloatAsState(if (vanishing) 0.4f else 1f, tween(300), label = "vanishing")
     val pulse = if (winning) {
         rememberInfiniteTransition(label = "pulse").animateFloat(
             initialValue = 1f,
@@ -132,8 +152,20 @@ private fun Tile(
             .clickable(interactionSource = interaction, indication = null, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        if (player != null) {
-            Mark(player, Modifier.fillMaxSize(0.6f))
+        // Marks draw themselves in; when one is removed it fades and shrinks away.
+        AnimatedContent(
+            targetState = player,
+            transitionSpec = {
+                EnterTransition.None togetherWith (fadeOut(tween(260)) + scaleOut(tween(260), targetScale = 0.6f)) using
+                    SizeTransform(clip = false)
+            },
+            contentAlignment = Alignment.Center,
+            modifier = Modifier.fillMaxSize().graphicsLayer { this.alpha = markAlpha },
+            label = "mark",
+        ) { p ->
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                if (p != null) Mark(p, Modifier.fillMaxSize(0.6f))
+            }
         }
     }
 }
@@ -204,5 +236,117 @@ private fun WinLine(line: List<Int>, gap: Dp, modifier: Modifier = Modifier) {
 private fun DrawScope.glowLine(color: Color, start: Offset, end: Offset, stroke: Float) {
     for ((w, a) in Neon.glowLayers) {
         drawLine(color.copy(alpha = a), start, end, strokeWidth = stroke * w, cap = StrokeCap.Round)
+    }
+}
+
+private val OuterGap = 10.dp
+private val InnerGap = 3.dp
+
+/**
+ * Ultimate: nine small boards. The boards you may play in glow in the current
+ * player's colour; a won board shows its owner's mark over it.
+ */
+@Composable
+private fun UltimateBoard(state: GameState, game: UltimatePosition, onTap: (Int) -> Unit, modifier: Modifier = Modifier) {
+    val line = game.winningLine
+    val playable = if (state.isOver) emptySet() else game.legalMoves.map { it / 9 }.toSet()
+
+    Box(modifier) {
+        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(OuterGap)) {
+            for (row in 0 until 3) {
+                Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(OuterGap)) {
+                    for (col in 0 until 3) {
+                        val b = row * 3 + col
+                        MiniBoard(
+                            game = game,
+                            b = b,
+                            active = b in playable,
+                            accent = state.current.color,
+                            winning = line?.contains(b) == true,
+                            dimmed = line != null && b !in line,
+                            onTap = onTap,
+                            modifier = Modifier.weight(1f).fillMaxHeight(),
+                        )
+                    }
+                }
+            }
+        }
+        if (line != null) {
+            WinLine(line, OuterGap, Modifier.fillMaxSize())
+        }
+    }
+}
+
+@Composable
+private fun MiniBoard(
+    game: UltimatePosition,
+    b: Int,
+    active: Boolean,
+    accent: Color,
+    winning: Boolean,
+    dimmed: Boolean,
+    onTap: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val owner = game.owners[b]
+    val closed = !game.isOpen(b)
+    val shape = RoundedCornerShape(14.dp)
+    val border by animateColorAsState(
+        when {
+            winning -> Neon.Gold
+            active -> accent
+            else -> Neon.Hairline
+        },
+        label = "boardBorder",
+    )
+    val alpha by animateFloatAsState(if (dimmed) 0.35f else 1f, tween(350), label = "boardDim")
+    val glow by animateFloatAsState(if (active) 1f else 0f, tween(250), label = "boardGlow")
+
+    Box(
+        modifier
+            .graphicsLayer { this.alpha = alpha }
+            .shadow((10 * glow).dp, shape, ambientColor = accent, spotColor = accent)
+            .clip(shape)
+            .background(if (winning) Neon.TileWin else Neon.Card)
+            .border(if (active || winning) 2.dp else 1.dp, border, shape)
+            .padding(5.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(InnerGap)) {
+            for (row in 0 until 3) {
+                Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(InnerGap)) {
+                    for (col in 0 until 3) {
+                        val i = b * 9 + row * 3 + col
+                        MiniCell(
+                            player = game.cells[i],
+                            last = game.last == i,
+                            faded = closed,
+                            onClick = { onTap(i) },
+                            modifier = Modifier.weight(1f).fillMaxHeight(),
+                        )
+                    }
+                }
+            }
+        }
+        if (owner != null) {
+            Mark(owner, Modifier.fillMaxSize(0.78f))
+        }
+    }
+}
+
+@Composable
+private fun MiniCell(player: Player?, last: Boolean, faded: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val shape = RoundedCornerShape(6.dp)
+    val alpha by animateFloatAsState(if (faded) 0.3f else 1f, tween(300), label = "cellFade")
+    Box(
+        modifier
+            .graphicsLayer { this.alpha = alpha }
+            .clip(shape)
+            .background(Neon.Tile)
+            .border(1.dp, if (last && player != null) player.color.copy(alpha = 0.8f) else Neon.Hairline, shape)
+            .clickable(remember { MutableInteractionSource() }, indication = null, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (player != null) Mark(player, Modifier.fillMaxSize(0.62f))
     }
 }

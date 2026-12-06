@@ -14,6 +14,7 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
         )
         super.onCreate(savedInstanceState)
+        appContext = applicationContext
         setContent { App() }
     }
 }
