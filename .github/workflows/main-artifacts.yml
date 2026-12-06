@@ -53,7 +53,7 @@ jobs:
 
   ios:
     name: iOS (simulator .app + unsigned .ipa)
-    runs-on: macos-14
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
 
@@ -135,7 +135,7 @@ jobs:
 
   macos:
     name: macOS desktop (.dmg)
-    runs-on: macos-14   # Apple Silicon; produces an arm64 app
+    runs-on: macos-15   # Apple Silicon; produces an arm64 app
     steps:
       - uses: actions/checkout@v4
 
