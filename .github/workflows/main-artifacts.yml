@@ -7,6 +7,7 @@ name: Main branch artifacts
 on:
   push:
     branches: [master, main]
+    tags: ['v*']
   workflow_dispatch:
 
 concurrency:
@@ -75,6 +76,8 @@ jobs:
 
       - name: Prepare
         run: |
+          chmod +x gradlew
+          ./gradlew :composeApp:iosSimulatorArm64Test
           brew install xcodegen
           cd iosApp && xcodegen generate
 
@@ -189,3 +192,23 @@ jobs:
           path: composeApp/build/compose/binaries/main/msi/*.msi
           if-no-files-found: error
           retention-days: 30
+
+  release:
+    name: Publish GitHub Release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [android, ios, macos, windows]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+
+      - name: Create release and upload builds
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" release-assets/*/* \
+            --title "TicTacToe $GITHUB_REF_NAME" \
+            --generate-notes
