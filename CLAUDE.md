@@ -16,10 +16,14 @@ composeApp/
 │   │   ├── InfiniteSolver.kt                           # Exact solution of Infinite mode (for Hard AI)
 │   │   ├── AI.kt                                       # AI opponents (3 levels)
 │   │   ├── Components.kt                               # Reusable UI components
+│   │   ├── StatsPanel.kt                               # All-time stats overlay
+│   │   ├── Stats.kt                                    # Stats model + Prefs (settings & stats, persisted)
+│   │   ├── Sound.kt                                    # Synthesised sound effects + WAV encoding
+│   │   ├── Platform.kt                                 # expect: key-value store, sound player, hasHaptics
 │   │   └── Theme.kt                                    # Neon color palette
-│   ├── androidMain/kotlin/...                          # Android entry point
-│   ├── desktopMain/kotlin/...                          # JVM/Desktop entry point
-│   ├── iosMain/kotlin/...                              # iOS entry point
+│   ├── androidMain/kotlin/...                          # Android entry point + Platform.android.kt (SharedPreferences, AudioTrack)
+│   ├── desktopMain/kotlin/...                          # JVM/Desktop entry point + Platform.desktop.kt (java.util.prefs, javax.sound)
+│   ├── iosMain/kotlin/...                              # iOS entry point + Platform.ios.kt (NSUserDefaults, AVAudioPlayer)
 │   └── commonTest/kotlin/...                           # Shared tests
 ├── build.gradle.kts
 ├── README.md
@@ -48,8 +52,7 @@ Manages all mutable game state using Compose's `mutableStateOf`. Observable by t
 - `round` - Increments on each new round (triggers LaunchedEffect restarts)
 
 **Methods:**
-- `play(index)` - Place a mark and handle win/draw logic
-- `playAiMove()` - Trigger the AI's next move
+- `play(index): Boolean` - Place a mark and handle win/draw logic; returns true if this move ended the round
 - `newRound()` - Reset board and increment round counter
 - `resetScores()` - Clear all scores and start fresh
 - `selectMode(m)` - Switch between vs AI / 2-player (resets scores)
@@ -124,11 +127,21 @@ Entry point for Compose. Sets up:
 - **Game board:** 3x3 grid wrapped in `BoxWithConstraints` to scale responsively
 - **Status text:** Animated message (Your turn / AI is thinking / You win / etc.)
 - **Buttons:** New Round (primary style) and Reset Score
+- **Chips:** Sound on/off, Haptics on/off (hidden on desktop), Stats (opens `StatsPanel`)
+
+### Settings, stats & sound (`Stats.kt`, `Sound.kt`, `Platform.kt`)
+
+- `Prefs(store)` - Compose-observable settings (`sound`, `haptics`) and `stats`, written to the platform `KeyValueStore` on every change. Survives app restarts (unlike `rememberSaveable`).
+- `Stats` - all-time `Record`s (W/L/D, current and best win streak) per variant and difficulty for vs AI, per variant for 2 players; results counted from X's side. Encoded as a compact string; malformed entries are skipped.
+- `Synth` - generates every sound effect as 16-bit PCM (no audio files shipped); `wavFile()` wraps PCM for iOS.
+- Android needs `appContext`, set in `MainActivity.onCreate`.
 
 **LaunchedEffects:**
-1. When `isAiTurn` becomes true: compute the move on `Dispatchers.Default`, wait at least 450ms, then `play()` it
+Every move (human or AI) goes through a local `move(i)` in `App`, which plays sounds, records stats via `Prefs.recordRound` when the round ends (recorded at the move, so restoring a finished game never double-counts), and fires the win haptic.
+
+1. When `isAiTurn` becomes true: compute the move on `Dispatchers.Default`, wait at least 450ms, then `move()` it
 2. When Infinite is selected: warm up `InfiniteSolver` in the background
-3. When game ends: haptic feedback (long press vibration)
+3. On start: synthesise and load sound effects off the main thread
 
 Compose material3 dark color scheme with custom `Neon` palette overlaid.
 
@@ -233,7 +246,7 @@ JDK 21+ required (uses modern kotlin stdlib).
 
 ## Testing
 
-`AITest.kt` validates Classic AI logic; `InfiniteModeTest.kt` covers Infinite rules (oldest mark removed, no draws, save/restore of move order) and AI play (Hard as X always wins).
+`StatsAndSoundTest.kt` covers stats/streaks, persistence through `Prefs`, `play()`'s round-end result, and generated audio. `AITest.kt` validates Classic AI logic; `InfiniteModeTest.kt` covers Infinite rules (oldest mark removed, no draws, save/restore of move order) and AI play (Hard as X always wins).
 
 ## Future Enhancement Ideas
 

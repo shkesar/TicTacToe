@@ -61,18 +61,16 @@ class GameState(
 
     fun canPlay(index: Int): Boolean = !isOver && !isAiTurn && board[index] == null
 
-    fun play(index: Int) {
-        if (isOver || board[index] != null) return
+    /** Places the current player's mark. Returns true if this move ended the round. */
+    fun play(index: Int): Boolean {
+        if (isOver || board[index] != null) return false
         position = position.play(index, current)
         when (board.winner()) {
             Player.X -> scoreX++
             Player.O -> scoreO++
             null -> if (board.isFull) draws++ else current = current.other
         }
-    }
-
-    fun playAiMove() {
-        if (isAiTurn) play(AI.forDifficulty(difficulty).nextMove(position, AI_PLAYER))
+        return isOver
     }
 
     fun newRound() {
