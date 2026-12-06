@@ -1,5 +1,8 @@
 package github.shkesar.tictactoe
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
@@ -9,6 +12,9 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.keyframes
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -48,6 +54,7 @@ private val BoardGap = 12.dp
 @Composable
 fun GameBoard(state: GameState, onTap: (Int) -> Unit, modifier: Modifier = Modifier) {
     val line = state.winningLine
+    val vanishing = state.vanishingCell
 
     // Shake the whole board when a round ends in a draw.
     val shake = remember { Animatable(0f) }
@@ -78,6 +85,7 @@ fun GameBoard(state: GameState, onTap: (Int) -> Unit, modifier: Modifier = Modif
                             player = state.board[i],
                             winning = line?.contains(i) == true,
                             dimmed = line != null && i !in line,
+                            vanishing = i == vanishing,
                             onClick = { onTap(i) },
                             modifier = Modifier.weight(1f).fillMaxHeight(),
                         )
@@ -96,6 +104,7 @@ private fun Tile(
     player: Player?,
     winning: Boolean,
     dimmed: Boolean,
+    vanishing: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -103,6 +112,8 @@ private fun Tile(
     val pressed by interaction.collectIsPressedAsState()
     val pressScale by animateFloatAsState(if (pressed && player == null) 0.92f else 1f, label = "press")
     val alpha by animateFloatAsState(if (dimmed) 0.35f else 1f, tween(350), label = "dim")
+    // Infinite mode: the mark that goes next is shown faded, as a warning.
+    val markAlpha by animateFloatAsState(if (vanishing) 0.4f else 1f, tween(300), label = "vanishing")
     val pulse = if (winning) {
         rememberInfiniteTransition(label = "pulse").animateFloat(
             initialValue = 1f,
@@ -132,8 +143,20 @@ private fun Tile(
             .clickable(interactionSource = interaction, indication = null, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        if (player != null) {
-            Mark(player, Modifier.fillMaxSize(0.6f))
+        // Marks draw themselves in; when one is removed it fades and shrinks away.
+        AnimatedContent(
+            targetState = player,
+            transitionSpec = {
+                EnterTransition.None togetherWith (fadeOut(tween(260)) + scaleOut(tween(260), targetScale = 0.6f)) using
+                    SizeTransform(clip = false)
+            },
+            contentAlignment = Alignment.Center,
+            modifier = Modifier.fillMaxSize().graphicsLayer { this.alpha = markAlpha },
+            label = "mark",
+        ) { p ->
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                if (p != null) Mark(p, Modifier.fillMaxSize(0.6f))
+            }
         }
     }
 }

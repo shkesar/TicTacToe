@@ -18,7 +18,8 @@ enum class Mode(val label: String) {
 class GameState(
     mode: Mode = Mode.VS_AI,
     difficulty: Difficulty = Difficulty.MEDIUM,
-    board: Board = Board(),
+    variant: Variant = Variant.CLASSIC,
+    position: Position = Position(variant),
     current: Player = Player.X,
     scoreX: Int = 0,
     scoreO: Int = 0,
@@ -29,8 +30,13 @@ class GameState(
         private set
     var difficulty by mutableStateOf(difficulty)
         private set
-    var board by mutableStateOf(board)
+    var variant by mutableStateOf(variant)
         private set
+
+    /** The board plus the order marks were placed in (Infinite mode needs it). */
+    var position by mutableStateOf(position)
+        private set
+    val board: Board get() = position.board
     var current by mutableStateOf(current)
         private set
     var scoreX by mutableIntStateOf(scoreX)
@@ -50,11 +56,14 @@ class GameState(
     val isOver: Boolean get() = winner != null || board.isFull
     val isAiTurn: Boolean get() = mode == Mode.VS_AI && current == AI_PLAYER && !isOver
 
+    /** Infinite mode: the mark that disappears when the player to move places theirs. */
+    val vanishingCell: Int? get() = if (isOver) null else position.nextToVanish(current)
+
     fun canPlay(index: Int): Boolean = !isOver && !isAiTurn && board[index] == null
 
     fun play(index: Int) {
         if (isOver || board[index] != null) return
-        board = board.place(index, current)
+        position = position.play(index, current)
         when (board.winner()) {
             Player.X -> scoreX++
             Player.O -> scoreO++
@@ -63,11 +72,11 @@ class GameState(
     }
 
     fun playAiMove() {
-        if (isAiTurn) play(AI.forDifficulty(difficulty).nextMove(board, AI_PLAYER))
+        if (isAiTurn) play(AI.forDifficulty(difficulty).nextMove(position, AI_PLAYER))
     }
 
     fun newRound() {
-        board = Board()
+        position = Position(variant)
         current = Player.X
         round++
     }
@@ -82,6 +91,13 @@ class GameState(
     fun selectMode(m: Mode) {
         if (m == mode) return
         mode = m
+        resetScores()
+    }
+
+    /** Switching rules resets the scores, since Infinite games have no draws. */
+    fun selectVariant(v: Variant) {
+        if (v == variant) return
+        variant = v
         resetScores()
     }
 
@@ -100,13 +116,20 @@ class GameState(
                 listOf(
                     it.mode.ordinal, it.difficulty.ordinal, it.board.encode(), it.current.ordinal,
                     it.scoreX, it.scoreO, it.draws, it.round,
+                    it.variant.ordinal, it.position.encodeOrder(),
                 )
             },
             restore = {
+                val variant = Variant.entries[it[8] as Int]
                 GameState(
                     mode = Mode.entries[it[0] as Int],
                     difficulty = Difficulty.entries[it[1] as Int],
-                    board = Board.decode(it[2] as String),
+                    variant = variant,
+                    position = Position(
+                        variant = variant,
+                        board = Board.decode(it[2] as String),
+                        order = Position.decodeOrder(it[9] as String),
+                    ),
                     current = Player.entries[it[3] as Int],
                     scoreX = it[4] as Int,
                     scoreO = it[5] as Int,

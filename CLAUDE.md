@@ -12,6 +12,8 @@ composeApp/
 │   │   ├── GameState.kt                                # Game state & logic
 │   │   ├── GameBoard.kt                                # Board UI & animations
 │   │   ├── Board.kt                                    # Game board model
+│   │   ├── Position.kt                                 # Board + move order, Classic/Infinite rules
+│   │   ├── InfiniteSolver.kt                           # Exact solution of Infinite mode (for Hard AI)
 │   │   ├── AI.kt                                       # AI opponents (3 levels)
 │   │   ├── Components.kt                               # Reusable UI components
 │   │   └── Theme.kt                                    # Neon color palette
@@ -39,7 +41,8 @@ Manages all mutable game state using Compose's `mutableStateOf`. Observable by t
 **Properties:**
 - `mode: Mode` - VS_AI or TWO_PLAYER
 - `difficulty: Difficulty` - EASY, MEDIUM, or HARD (AI only)
-- `board: Board` - Current 3x3 board state
+- `variant: Variant` - CLASSIC or INFINITE (each player keeps at most 3 marks; a 4th removes their oldest)
+- `position: Position` - Board plus the order marks were placed in; `board` is a shortcut to `position.board`
 - `current: Player` - Whose turn it is (X or O)
 - `scoreX, scoreO, draws` - Session win counts
 - `round` - Increments on each new round (triggers LaunchedEffect restarts)
@@ -51,6 +54,7 @@ Manages all mutable game state using Compose's `mutableStateOf`. Observable by t
 - `resetScores()` - Clear all scores and start fresh
 - `selectMode(m)` - Switch between vs AI / 2-player (resets scores)
 - `selectDifficulty(d)` - Change AI difficulty (restarts round)
+- `selectVariant(v)` - Switch Classic / Infinite (resets scores)
 - `canPlay(index)` - True if the cell is empty and it's not the AI's turn
 
 **Computed properties:**
@@ -59,6 +63,7 @@ Manages all mutable game state using Compose's `mutableStateOf`. Observable by t
 - `isDraw: Boolean` - True if board full with no winner
 - `winner: Player?` - X, O, or null
 - `winningLine: List<Int>?` - Indices [0-8] of three winning cells, or null
+- `vanishingCell: Int?` - Infinite mode: the mark that disappears on the current player's next move
 
 **Save/Restore:**
 Uses `Saver` to encode/decode all state to/from a List. Persists across app restarts.
@@ -85,24 +90,26 @@ Immutable data class representing the 3x3 board.
 
 ### AI Opponents (`AI.kt`)
 
-Three AI strategies as singletons implementing the `AI` function interface.
+Three AI strategies as singletons implementing the `AI` function interface: `nextMove(position, me)`. They take a `Position` (not just a `Board`) so they understand Infinite mode's vanishing marks.
 
 #### EasyAI
 Picks a uniformly random empty cell. No strategy.
 
 #### MediumAI
-1. Wins if possible (finds a cell completing a line of 2)
-2. Blocks opponent's winning move
+1. Wins if possible (plays each empty cell out to check)
+2. Otherwise only considers moves after which the opponent can't win at once (blocks; also sees a cell freed by its own vanishing mark)
 3. Takes center cell (index 4) if available
 4. Random pick otherwise
 
 #### HardAI
-Implements **minimax** algorithm with alpha-beta pruning-like pruning. Scores moves as:
+Classic: full **minimax**. Scores moves as:
 - `+10 - depth` if move leads to AI win
 - `-(10 - depth)` if opponent wins
 - `0` for draw
 
-Picks randomly among equally-scored moves for variety. **Never loses.**
+Picks randomly among equally-scored moves for variety. **Never loses in Classic.**
+
+Infinite: uses `InfiniteSolver`, which solves the whole game (~128k positions) once by working backwards from finished games. Infinite mode is a **forced win for the first player** (X, the human, by opening on an edge), so Hard wins fastest, else draws, else loses slowest. The solve runs off the main thread when Infinite is selected.
 
 ### UI: Main App (`App.kt`)
 
@@ -111,6 +118,7 @@ Picks randomly among equally-scored moves for variety. **Never loses.**
 Entry point for Compose. Sets up:
 - **Title:** Glowing "TIC · TAC · TOE" with cyan-magenta gradient
 - **Mode toggle:** vs AI / 2 Players (via `SegmentedControl`)
+- **Rules toggle:** Classic / Infinite (compact `SegmentedControl`)
 - **Difficulty toggle:** Easy / Medium / Hard (shown only in vs AI mode)
 - **Score row:** Three cards showing X score, draws, O score (with accent colors)
 - **Game board:** 3x3 grid wrapped in `BoxWithConstraints` to scale responsively
@@ -118,8 +126,9 @@ Entry point for Compose. Sets up:
 - **Buttons:** New Round (primary style) and Reset Score
 
 **LaunchedEffects:**
-1. When `isAiTurn` becomes true: delay 450ms, then call `playAiMove()`
-2. When game ends: haptic feedback (long press vibration)
+1. When `isAiTurn` becomes true: compute the move on `Dispatchers.Default`, wait at least 450ms, then `play()` it
+2. When Infinite is selected: warm up `InfiniteSolver` in the background
+3. When game ends: haptic feedback (long press vibration)
 
 Compose material3 dark color scheme with custom `Neon` palette overlaid.
 
@@ -134,6 +143,7 @@ Renders a 3x3 grid of `Tile` composables. Handles:
   - Shows neon glow when winning (16dp elevation with gold shadow)
   - Fades to 0.35 alpha when dimmed (non-winning cells after a win)
   - Pulses 1.0–1.06x when part of winning line
+  - Infinite mode: the mark about to vanish is shown at 0.4 alpha; removed marks fade and shrink out (`AnimatedContent`)
 
 - **Marks (X/O):** Canvas-drawn with animated stroke + multi-layer glow effect
   - X draws two diagonal lines (animated simultaneously)
@@ -223,7 +233,7 @@ JDK 21+ required (uses modern kotlin stdlib).
 
 ## Testing
 
-Basic test file exists (`AITest.kt`) for validating AI logic. Can be extended to test `GameState` persistence and board win-detection logic.
+`AITest.kt` validates Classic AI logic; `InfiniteModeTest.kt` covers Infinite rules (oldest mark removed, no draws, save/restore of move order) and AI play (Hard as X always wins).
 
 ## Future Enhancement Ideas
 

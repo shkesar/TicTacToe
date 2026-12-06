@@ -5,14 +5,14 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNull
 
 class AITest {
-    /** Plays a full game and returns the winner, or null for a draw. */
+    /** Plays a full Classic game and returns the winner, or null for a draw. */
     private fun game(x: AI, o: AI): Player? {
-        var board = Board()
+        var pos = Position()
         var p = Player.X
         while (true) {
-            board = board.place((if (p == Player.X) x else o).nextMove(board, p), p)
-            board.winner()?.let { return it }
-            if (board.isFull) return null
+            pos = pos.play((if (p == Player.X) x else o).nextMove(pos, p), p)
+            pos.board.winner()?.let { return it }
+            if (pos.board.isFull) return null
             p = p.other
         }
     }
@@ -35,10 +35,10 @@ class AITest {
     fun mediumTakesWinsAndBlocks() {
         // O can win at 8 (diagonal 0-4-8) and must otherwise block X at 2: winning comes first.
         val winBoard = Board.decode("OXX-O----")
-        assertEquals(8, MediumAI.nextMove(winBoard, Player.O))
+        assertEquals(8, MediumAI.nextMove(Position(board = winBoard), Player.O))
 
         val blockBoard = Board.decode("XX--O----")
-        assertEquals(2, MediumAI.nextMove(blockBoard, Player.O))
+        assertEquals(2, MediumAI.nextMove(Position(board = blockBoard), Player.O))
     }
 
     @Test

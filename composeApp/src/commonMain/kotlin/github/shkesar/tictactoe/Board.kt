@@ -18,6 +18,9 @@ data class Board(val cells: List<Player?> = List(9) { null }) {
     fun place(index: Int, player: Player): Board =
         Board(cells.toMutableList().also { it[index] = player })
 
+    fun clear(index: Int): Board =
+        Board(cells.toMutableList().also { it[index] = null })
+
     /** The winning line for [player], or null if they haven't won. */
     fun winningLine(player: Player): List<Int>? =
         LINES.firstOrNull { line -> line.all { cells[it] == player } }

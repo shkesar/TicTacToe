@@ -37,20 +37,32 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.min
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 
 @Composable
 fun App() {
     val state = rememberSaveable(saver = GameState.Saver) { GameState() }
     val haptics = LocalHapticFeedback.current
 
-    // AI moves after a short "thinking" pause. Any change of board/round/mode restarts
-    // (and so cancels) a pending move — e.g. tapping New Round while the AI thinks.
-    LaunchedEffect(state.board, state.current, state.mode, state.difficulty, state.round) {
-        if (state.isAiTurn) {
+    // AI moves after a short "thinking" pause, worked out off the main thread. Any change
+    // of board/round/mode restarts (and so cancels) a pending move — e.g. tapping New
+    // Round while the AI thinks.
+    LaunchedEffect(state.board, state.current, state.mode, state.difficulty, state.variant, state.round) {
+        if (state.isAiTurn) coroutineScope {
+            val position = state.position
+            val ai = AI.forDifficulty(state.difficulty)
+            val move = async(Dispatchers.Default) { ai.nextMove(position, GameState.AI_PLAYER) }
             delay(450)
-            state.playAiMove()
+            state.play(move.await())
         }
+    }
+    // Solve Infinite mode in the background as soon as it's picked, ready for Hard.
+    LaunchedEffect(state.variant) {
+        if (state.variant == Variant.INFINITE) withContext(Dispatchers.Default) { InfiniteSolver.warmUp() }
     }
     LaunchedEffect(state.winner, state.round) {
         if (state.winner != null) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -73,6 +85,13 @@ fun App() {
                     options = Mode.entries.map { it.label },
                     selected = state.mode.ordinal,
                     onSelect = { state.selectMode(Mode.entries[it]) },
+                )
+
+                SegmentedControl(
+                    options = Variant.entries.map { it.label },
+                    selected = state.variant.ordinal,
+                    onSelect = { state.selectVariant(Variant.entries[it]) },
+                    compact = true,
                 )
 
                 AnimatedVisibility(state.mode == Mode.VS_AI) {
