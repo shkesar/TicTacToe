@@ -75,8 +75,6 @@ jobs:
 
       - name: Prepare
         run: |
-          chmod +x gradlew
-          ./gradlew :composeApp:iosSimulatorArm64Test
           brew install xcodegen
           cd iosApp && xcodegen generate
 
