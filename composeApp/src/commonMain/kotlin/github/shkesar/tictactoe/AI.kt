@@ -6,9 +6,9 @@ enum class Difficulty(val label: String) {
     EASY("Easy"), MEDIUM("Medium"), HARD("Hard")
 }
 
-/** A computer opponent. Returns the index (0..8) of the empty cell to play. */
+/** A computer opponent. Returns the legal cell index to play (see [Game]). */
 fun interface AI {
-    fun nextMove(position: Position, me: Player): Int
+    fun nextMove(game: Game, me: Player): Int
 
     companion object {
         fun forDifficulty(d: Difficulty): AI = when (d) {
@@ -19,14 +19,19 @@ fun interface AI {
     }
 }
 
-/** Plays a random empty cell. */
+/** Plays a random legal move. */
 object EasyAI : AI {
-    override fun nextMove(position: Position, me: Player): Int = position.board.emptyCells.random()
+    override fun nextMove(game: Game, me: Player): Int = game.legalMoves.random()
 }
 
 /** Wins if it can, blocks if it must, prefers the centre, otherwise random. */
 object MediumAI : AI {
-    override fun nextMove(position: Position, me: Player): Int {
+    override fun nextMove(game: Game, me: Player): Int = when (game) {
+        is Position -> nextMove(game, me)
+        is UltimatePosition -> UltimateAI.medium(game, me)
+    }
+
+    private fun nextMove(position: Position, me: Player): Int {
         val empty = position.board.emptyCells
         winningCell(position, me)?.let { return it }
         // Moves after which the opponent can't win at once. Looking at the board *after*
@@ -42,13 +47,19 @@ object MediumAI : AI {
 }
 
 /**
- * Plays perfectly. Classic: minimax, so it never loses. Infinite: the game is solved
- * exactly (see [InfiniteSolver]); the first player can force a win there, so Hard
- * wins as fast as it can, draws if it can't win, and otherwise loses as slowly as it can.
- * Picks randomly among equally good moves for variety.
+ * The strongest player. Classic: minimax, so it never loses. Infinite: the game is
+ * solved exactly (see [InfiniteSolver]); the first player can force a win there, so
+ * Hard wins as fast as it can, draws if it can't win, and otherwise loses as slowly
+ * as it can. Ultimate: a time-limited search (see [UltimateAI.hard]), strong but
+ * beatable. Picks randomly among equally good moves for variety.
  */
 object HardAI : AI {
-    override fun nextMove(position: Position, me: Player): Int {
+    override fun nextMove(game: Game, me: Player): Int = when (game) {
+        is Position -> nextMove(game, me)
+        is UltimatePosition -> UltimateAI.hard(game, me)
+    }
+
+    private fun nextMove(position: Position, me: Player): Int {
         if (position.variant == Variant.INFINITE) {
             return InfiniteSolver.bestMoves(position, me)?.random(Random) ?: MediumAI.nextMove(position, me)
         }

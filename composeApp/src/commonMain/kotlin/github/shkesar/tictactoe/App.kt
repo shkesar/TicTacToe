@@ -93,11 +93,11 @@ fun App() {
     // AI moves after a short "thinking" pause, worked out off the main thread. Any change
     // of board/round/mode restarts (and so cancels) a pending move — e.g. tapping New
     // Round while the AI thinks.
-    LaunchedEffect(state.board, state.current, state.mode, state.difficulty, state.variant, state.round) {
+    LaunchedEffect(state.game, state.current, state.mode, state.difficulty, state.variant, state.round) {
         if (state.isAiTurn) coroutineScope {
-            val position = state.position
+            val game = state.game
             val ai = AI.forDifficulty(state.difficulty)
-            val next = async(Dispatchers.Default) { ai.nextMove(position, GameState.AI_PLAYER) }
+            val next = async(Dispatchers.Default) { ai.nextMove(game, GameState.AI_PLAYER) }
             delay(450)
             move(next.await())
         }
@@ -238,8 +238,8 @@ private fun StatusText(state: GameState) {
         winner == Player.O -> (if (vsAI) "AI wins, try again!" else "Player O wins!") to Neon.Magenta
         state.isDraw -> "It's a draw!" to Neon.Text
         state.isAiTurn -> "AI is thinking…" to Neon.Muted
-        vsAI -> "Your turn" to Neon.Text
-        else -> "Player ${state.current}'s turn" to state.current.color
+        vsAI -> "Your turn${anyBoard(state)}" to Neon.Text
+        else -> "Player ${state.current}'s turn${anyBoard(state)}" to state.current.color
     }
 
     AnimatedContent(
@@ -249,4 +249,10 @@ private fun StatusText(state: GameState) {
     ) { (text, color) ->
         Text(text, color = color, fontSize = 20.sp, fontWeight = FontWeight.Bold)
     }
+}
+
+/** Ultimate: a hint when the player to move may pick any open board. */
+private fun anyBoard(state: GameState): String {
+    val ultimate = state.game as? UltimatePosition ?: return ""
+    return if (ultimate.active == null) " · any board" else ""
 }

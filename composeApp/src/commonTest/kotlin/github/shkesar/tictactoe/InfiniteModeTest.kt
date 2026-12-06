@@ -69,7 +69,7 @@ class InfiniteModeTest {
     fun mediumBlocksAfterItsOwnMarkVanishes() {
         // Medium (X) must never hand Easy (O) an immediate win when a safe move exists,
         // including wins that only open up because X's own oldest mark disappears.
-        repeat(200) {
+        repeat(200) game@{
             var pos = Position(Variant.INFINITE)
             var p = Player.X
             repeat(30) {
@@ -84,7 +84,7 @@ class InfiniteModeTest {
                     if (anySafe) assertFalse(opponentWins, "Medium left O a win in $pos")
                 }
                 pos = next
-                if (pos.board.winner() != null) return@repeat
+                if (pos.board.winner() != null) return@game
                 p = p.other
             }
         }

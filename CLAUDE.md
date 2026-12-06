@@ -12,7 +12,10 @@ composeApp/
 │   │   ├── GameState.kt                                # Game state & logic
 │   │   ├── GameBoard.kt                                # Board UI & animations
 │   │   ├── Board.kt                                    # Game board model
+│   │   ├── Game.kt                                     # sealed Game interface shared by all variants
 │   │   ├── Position.kt                                 # Board + move order, Classic/Infinite rules
+│   │   ├── UltimatePosition.kt                         # Ultimate rules (9 small boards, 81 cells)
+│   │   ├── UltimateAI.kt                               # Ultimate Medium + Hard (time-limited search)
 │   │   ├── InfiniteSolver.kt                           # Exact solution of Infinite mode (for Hard AI)
 │   │   ├── AI.kt                                       # AI opponents (3 levels)
 │   │   ├── Components.kt                               # Reusable UI components
@@ -45,8 +48,8 @@ Manages all mutable game state using Compose's `mutableStateOf`. Observable by t
 **Properties:**
 - `mode: Mode` - VS_AI or TWO_PLAYER
 - `difficulty: Difficulty` - EASY, MEDIUM, or HARD (AI only)
-- `variant: Variant` - CLASSIC or INFINITE (each player keeps at most 3 marks; a 4th removes their oldest)
-- `position: Position` - Board plus the order marks were placed in; `board` is a shortcut to `position.board`
+- `variant: Variant` - CLASSIC, INFINITE (each player keeps at most 3 marks; a 4th removes their oldest) or ULTIMATE (9 small boards; your cell picks the opponent's board)
+- `game: Game` - the game in progress: a `Position` (Classic/Infinite) or an `UltimatePosition`. `position` is `game as? Position`; `board` is the 3x3 board (empty in Ultimate)
 - `current: Player` - Whose turn it is (X or O)
 - `scoreX, scoreO, draws` - Session win counts
 - `round` - Increments on each new round (triggers LaunchedEffect restarts)
@@ -57,8 +60,8 @@ Manages all mutable game state using Compose's `mutableStateOf`. Observable by t
 - `resetScores()` - Clear all scores and start fresh
 - `selectMode(m)` - Switch between vs AI / 2-player (resets scores)
 - `selectDifficulty(d)` - Change AI difficulty (restarts round)
-- `selectVariant(v)` - Switch Classic / Infinite (resets scores)
-- `canPlay(index)` - True if the cell is empty and it's not the AI's turn
+- `selectVariant(v)` - Switch Classic / Infinite / Ultimate (resets scores)
+- `canPlay(index)` - True if `game.isLegal(index)` and it's not the AI's turn. Indices are 0..8, or 0..80 (`board * 9 + cell`) in Ultimate
 
 **Computed properties:**
 - `isAiTurn: Boolean` - True when AI should move
@@ -69,7 +72,15 @@ Manages all mutable game state using Compose's `mutableStateOf`. Observable by t
 - `vanishingCell: Int?` - Infinite mode: the mark that disappears on the current player's next move
 
 **Save/Restore:**
-Uses `Saver` to encode/decode all state to/from a List. Persists across app restarts.
+Uses `Saver` to encode/decode all state to/from a List (the game via `Game.encode()` / `Game.decode(variant, s)`). Survives activity recreation / process death (`rememberSaveable`); settings and stats persist across restarts via `Prefs`.
+
+### Game interface (`Game.kt`)
+
+`sealed interface Game` - `winner`, `winningLine` (cells, or small boards in Ultimate), `legalMoves`, `isOver`, `isDraw`, `isLegal(i)`, `play(i, player)`, `encode()`. Implemented by `Position` and `UltimatePosition`; `Game.new(variant)` makes an empty one. Add new variants here.
+
+### Ultimate (`UltimatePosition.kt`)
+
+Immutable: `cells` (81), `owners` (winner of each small board), `active` (board the next move must be in, null = any open board), `last` (for highlighting). Playing cell c sends the opponent to board c unless it's won or full (then free choice). Drawn small boards count for nobody; the game is a draw when no moves remain.
 
 ### Board Model (`Board.kt`)
 
@@ -93,10 +104,10 @@ Immutable data class representing the 3x3 board.
 
 ### AI Opponents (`AI.kt`)
 
-Three AI strategies as singletons implementing the `AI` function interface: `nextMove(position, me)`. They take a `Position` (not just a `Board`) so they understand Infinite mode's vanishing marks.
+Three AI strategies as singletons implementing the `AI` function interface: `nextMove(game, me)`. They take a `Game` so they understand Infinite's vanishing marks and Ultimate; Medium and Hard dispatch Ultimate to `UltimateAI`.
 
 #### EasyAI
-Picks a uniformly random empty cell. No strategy.
+Picks a uniformly random legal move. No strategy.
 
 #### MediumAI
 1. Wins if possible (plays each empty cell out to check)
@@ -114,6 +125,8 @@ Picks randomly among equally-scored moves for variety. **Never loses in Classic.
 
 Infinite: uses `InfiniteSolver`, which solves the whole game (~128k positions) once by working backwards from finished games. Infinite mode is a **forced win for the first player** (X, the human, by opening on an edge), so Hard wins fastest, else draws, else loses slowest. The solve runs off the main thread when Infinite is selected.
 
+Ultimate: `UltimateAI.hard` - negamax with alpha-beta and iterative deepening under a 600ms budget, scoring the horizon with a heuristic (big-board lines, won boards weighted centre > corner > edge, two-in-a-rows). Strong but beatable. `UltimateAI.medium` looks one move ahead (wins/blocks boards, avoids sending the opponent to a board they can win or giving them a free choice).
+
 ### UI: Main App (`App.kt`)
 
 **Function:** `App()`
@@ -121,7 +134,7 @@ Infinite: uses `InfiniteSolver`, which solves the whole game (~128k positions) o
 Entry point for Compose. Sets up:
 - **Title:** Glowing "TIC · TAC · TOE" with cyan-magenta gradient
 - **Mode toggle:** vs AI / 2 Players (via `SegmentedControl`)
-- **Rules toggle:** Classic / Infinite (compact `SegmentedControl`)
+- **Rules toggle:** Classic / Infinite / Ultimate (compact `SegmentedControl`)
 - **Difficulty toggle:** Easy / Medium / Hard (shown only in vs AI mode)
 - **Score row:** Three cards showing X score, draws, O score (with accent colors)
 - **Game board:** 3x3 grid wrapped in `BoxWithConstraints` to scale responsively
@@ -147,9 +160,9 @@ Compose material3 dark color scheme with custom `Neon` palette overlaid.
 
 ### UI: Game Board (`GameBoard.kt`)
 
-**Function:** `GameBoard(state, onTap, modifier)`
+**Function:** `GameBoard(state, onTap, modifier)` - dispatches to `UltimateBoard` (9 `MiniBoard`s of `MiniCell`s: playable boards glow in the current player's colour, won boards show a big mark, last move outlined, gold line across winning boards) or `SingleBoard`.
 
-Renders a 3x3 grid of `Tile` composables. Handles:
+`SingleBoard` renders a 3x3 grid of `Tile` composables. Handles:
 
 - **Tiles:** Each cell is a rounded box with 2dp border, shadow, and click handler
   - Scales down on press (0.92x)
@@ -246,7 +259,7 @@ JDK 21+ required (uses modern kotlin stdlib).
 
 ## Testing
 
-`StatsAndSoundTest.kt` covers stats/streaks, persistence through `Prefs`, `play()`'s round-end result, and generated audio. `AITest.kt` validates Classic AI logic; `InfiniteModeTest.kt` covers Infinite rules (oldest mark removed, no draws, save/restore of move order) and AI play (Hard as X always wins).
+`UltimateTest.kt` covers Ultimate rules (sending, free choice, board/game wins, encoding, `GameState` enforcement) and AI strength (Medium beats Easy, Hard beats Medium, using a short time budget). `StatsAndSoundTest.kt` covers stats/streaks, persistence through `Prefs`, `play()`'s round-end result, and generated audio. `AITest.kt` validates Classic AI logic; `InfiniteModeTest.kt` covers Infinite rules (oldest mark removed, no draws, save/restore of move order) and AI play (Hard as X always wins).
 
 ## Future Enhancement Ideas
 

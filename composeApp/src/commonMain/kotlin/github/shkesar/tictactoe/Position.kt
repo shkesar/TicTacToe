@@ -6,6 +6,9 @@ enum class Variant(val label: String, val maxMarks: Int?) {
 
     /** Each player keeps at most 3 marks; placing a 4th removes their oldest. */
     INFINITE("Infinite", 3),
+
+    /** Nine small boards; where you play picks the board your opponent plays in next. */
+    ULTIMATE("Ultimate", null),
 }
 
 /**
@@ -19,7 +22,14 @@ data class Position(
     val variant: Variant = Variant.CLASSIC,
     val board: Board = Board(),
     val order: List<Int> = emptyList(),
-) {
+) : Game {
+    override val winner: Player? get() = board.winner()
+    override val winningLine: List<Int>? get() = winner?.let { board.winningLine(it) }
+    override val isOver: Boolean get() = winner != null || board.isFull
+    override val legalMoves: List<Int> get() = if (isOver) emptyList() else board.emptyCells
+    override fun isLegal(index: Int): Boolean = index in 0..8 && !isOver && board[index] == null
+    override fun encode(): String = "${board.encode()}|${encodeOrder()}"
+
     /** The cell that [player]'s next move will clear, or null if it clears nothing. */
     fun nextToVanish(player: Player): Int? {
         val limit = variant.maxMarks ?: return null
@@ -28,7 +38,7 @@ data class Position(
     }
 
     /** Returns the position after [player] marks the empty cell [index]. */
-    fun play(index: Int, player: Player): Position {
+    override fun play(index: Int, player: Player): Position {
         val gone = nextToVanish(player)
         val cleared = if (gone == null) board else board.clear(gone)
         return copy(
@@ -41,5 +51,8 @@ data class Position(
 
     companion object {
         fun decodeOrder(s: String): List<Int> = s.map { it.digitToInt() }
+
+        fun decode(variant: Variant, s: String): Position =
+            Position(variant, Board.decode(s.substringBefore("|")), decodeOrder(s.substringAfter("|", "")))
     }
 }
