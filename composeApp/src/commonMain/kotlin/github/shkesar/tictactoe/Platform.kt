@@ -1,5 +1,7 @@
 package github.shkesar.tictactoe
 
+import io.ktor.client.HttpClient
+
 /** A tiny key-value store that survives app restarts (settings and stats). */
 interface KeyValueStore {
     fun get(key: String): String?
@@ -8,6 +10,10 @@ interface KeyValueStore {
 
 /** The platform's own store: SharedPreferences, NSUserDefaults or Java Preferences. */
 expect fun createKeyValueStore(): KeyValueStore
+
+expect val persistFirebaseAuth: Boolean
+
+expect fun createHttpClient(): HttpClient
 
 /** False where there's nothing to vibrate (desktop), so the toggle is hidden. */
 expect val hasHaptics: Boolean

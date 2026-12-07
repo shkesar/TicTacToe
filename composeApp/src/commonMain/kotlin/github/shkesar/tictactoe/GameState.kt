@@ -8,7 +8,7 @@ import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.setValue
 
 enum class Mode(val label: String) {
-    VS_AI("vs AI"), TWO_PLAYER("2 Players")
+    VS_AI("vs AI"), TWO_PLAYER("2 Players"), ONLINE("Online")
 }
 
 /**
@@ -31,6 +31,10 @@ class GameState(
     var difficulty by mutableStateOf(difficulty)
         private set
     var variant by mutableStateOf(variant)
+        private set
+    var onlinePlayer by mutableStateOf<Player?>(null)
+        private set
+    var onlineReady by mutableStateOf(false)
         private set
 
     /** The game in progress, under the current [variant]'s rules. */
@@ -64,11 +68,12 @@ class GameState(
     /** Infinite mode: the mark that disappears when the player to move places theirs. */
     val vanishingCell: Int? get() = if (isOver) null else position?.nextToVanish(current)
 
-    fun canPlay(index: Int): Boolean = !isAiTurn && game.isLegal(index)
+    fun canPlay(index: Int): Boolean =
+        !isAiTurn && (mode != Mode.ONLINE || (onlineReady && onlinePlayer == current)) && game.isLegal(index)
 
     /** Places the current player's mark. Returns true if this move ended the round. */
     fun play(index: Int): Boolean {
-        if (!game.isLegal(index)) return false
+        if (!canPlay(index)) return false
         game = game.play(index, current)
         when (game.winner) {
             Player.X -> scoreX++
@@ -94,7 +99,26 @@ class GameState(
     fun selectMode(m: Mode) {
         if (m == mode) return
         mode = m
+        onlinePlayer = null
+        onlineReady = false
         resetScores()
+    }
+
+    fun setOnlinePlayer(player: Player?, ready: Boolean = false) {
+        onlinePlayer = player
+        onlineReady = ready
+    }
+
+    fun applyOnlineRoom(room: FirebaseRoom) {
+        val roomVariant = Variant.valueOf(room.variant)
+        variant = roomVariant
+        game = Game.decode(roomVariant, room.game)
+        current = Player.valueOf(room.current)
+        scoreX = room.scoreX
+        scoreO = room.scoreO
+        draws = room.draws
+        round = room.round
+        onlineReady = room.guestUid != null
     }
 
     /** Switching rules resets the scores: they mean different things in each variant. */
@@ -125,7 +149,9 @@ class GameState(
             restore = {
                 val variant = Variant.entries[it[8] as Int]
                 GameState(
-                    mode = Mode.entries[it[0] as Int],
+                    mode = Mode.entries[it[0] as Int].let { savedMode ->
+                        if (savedMode == Mode.ONLINE) Mode.TWO_PLAYER else savedMode
+                    },
                     difficulty = Difficulty.entries[it[1] as Int],
                     variant = variant,
                     game = Game.decode(variant, it[2] as String),

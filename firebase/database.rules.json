@@ -1,0 +1,25 @@
+{
+  "rules": {
+    "rooms": {
+      "$code": {
+        ".read": "auth != null && (data.child('hostUid').val() == auth.uid || data.child('guestUid').val() == auth.uid)",
+        ".write": "auth != null && ((!data.exists() && newData.child('hostUid').val() == auth.uid && newData.child('guestUid').val() == null && newData.hasChildren(['variant', 'game', 'current', 'scoreX', 'scoreO', 'draws', 'round', 'over'])) || (data.exists() && ((!newData.exists() && data.child('hostUid').val() == auth.uid) || (data.child('guestUid').val() == null && newData.child('guestUid').val() == auth.uid && newData.child('hostUid').val() == data.child('hostUid').val() && newData.child('variant').val() == data.child('variant').val() && newData.child('game').val() == data.child('game').val() && newData.child('current').val() == data.child('current').val() && newData.child('scoreX').val() == data.child('scoreX').val() && newData.child('scoreO').val() == data.child('scoreO').val() && newData.child('draws').val() == data.child('draws').val() && newData.child('round').val() == data.child('round').val() && newData.child('over').val() == data.child('over').val()) || (data.child('guestUid').val() == auth.uid && newData.child('guestUid').val() == null && newData.child('hostUid').val() == data.child('hostUid').val() && newData.child('variant').val() == data.child('variant').val() && newData.child('game').val() == data.child('game').val() && newData.child('current').val() == data.child('current').val() && newData.child('scoreX').val() == data.child('scoreX').val() && newData.child('scoreO').val() == data.child('scoreO').val() && newData.child('draws').val() == data.child('draws').val() && newData.child('round').val() == data.child('round').val() && newData.child('over').val() == data.child('over').val()) || (data.child('guestUid').val() != null && data.child('hostUid').val() == auth.uid && data.child('current').val() == 'X' && newData.child('hostUid').val() == data.child('hostUid').val() && newData.child('guestUid').val() == data.child('guestUid').val() && newData.child('variant').val() == data.child('variant').val()) || (data.child('guestUid').val() != null && data.child('guestUid').val() == auth.uid && data.child('current').val() == 'O' && newData.child('hostUid').val() == data.child('hostUid').val() && newData.child('guestUid').val() == data.child('guestUid').val() && newData.child('variant').val() == data.child('variant').val()) || (data.child('over').val() == true && (auth.uid == data.child('hostUid').val() || auth.uid == data.child('guestUid').val()) && newData.child('hostUid').val() == data.child('hostUid').val() && newData.child('guestUid').val() == data.child('guestUid').val() && newData.child('variant').val() == data.child('variant').val()))))",
+        ".validate": "newData.hasChildren(['hostUid', 'variant', 'game', 'current', 'scoreX', 'scoreO', 'draws', 'round', 'over'])",
+        "hostUid": { ".validate": "newData.isString() && newData.val().length > 0" },
+        "guestUid": {
+          ".write": "auth != null && data.val() == auth.uid && newData.val() == auth.uid",
+          ".validate": "newData.isString() || newData.val() == null"
+        },
+        "variant": { ".validate": "newData.val() == 'CLASSIC' || newData.val() == 'INFINITE' || newData.val() == 'ULTIMATE'" },
+        "game": { ".validate": "newData.isString() && newData.val().length <= 200" },
+        "current": { ".validate": "newData.val() == 'X' || newData.val() == 'O'" },
+        "scoreX": { ".validate": "newData.isNumber() && newData.val() >= 0" },
+        "scoreO": { ".validate": "newData.isNumber() && newData.val() >= 0" },
+        "draws": { ".validate": "newData.isNumber() && newData.val() >= 0" },
+        "round": { ".validate": "newData.isNumber() && newData.val() >= 0" },
+        "over": { ".validate": "newData.isBoolean()" },
+        "$other": { ".validate": false }
+      }
+    }
+  }
+}

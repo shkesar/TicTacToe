@@ -23,6 +23,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -43,19 +44,131 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.min
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @Composable
 fun App() {
     val state = rememberSaveable(saver = GameState.Saver) { GameState() }
-    val prefs = remember { Prefs(createKeyValueStore()) }
+    val store = remember { createKeyValueStore() }
+    val prefs = remember(store) { Prefs(store) }
+    val firebaseRooms = remember(store) { FirebaseRooms(createHttpClient(), store) }
     val haptics = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
     var showStats by rememberSaveable { mutableStateOf(false) }
+    var roomCode by remember { mutableStateOf("") }
+    var joiningCode by rememberSaveable { mutableStateOf("") }
+    var onlinePlayer by remember { mutableStateOf<Player?>(null) }
+    var onlineRoom by remember { mutableStateOf<FirebaseRoom?>(null) }
+    var onlineError by remember { mutableStateOf<String?>(null) }
+    var onlineBusy by remember { mutableStateOf(false) }
+    var roomObserver by remember { mutableStateOf<Job?>(null) }
+
+    fun observeRoom(code: String) {
+        roomObserver?.cancel()
+        roomObserver = scope.launch {
+            try {
+                firebaseRooms.observeRoom(code).collect { room ->
+                    onlineRoom = room
+                    state.applyOnlineRoom(room)
+                }
+            } catch (error: FirebaseRoomException) {
+                onlineError = error.message ?: "Could not stay connected to the room."
+            }
+        }
+    }
+
+    fun createRoom() {
+        if (onlineBusy) return
+        onlineBusy = true
+        onlineError = null
+        scope.launch {
+            try {
+                val (code, room) = firebaseRooms.createRoom(state.variant)
+                roomCode = code
+                onlinePlayer = Player.X
+                onlineRoom = room
+                state.setOnlinePlayer(Player.X, ready = false)
+                observeRoom(code)
+            } catch (error: FirebaseRoomException) {
+                onlineError = error.message ?: "Could not create a room."
+            } finally {
+                onlineBusy = false
+            }
+        }
+    }
+
+    fun joinRoom() {
+        if (onlineBusy) return
+        onlineBusy = true
+        onlineError = null
+        scope.launch {
+            try {
+                val (code, room) = firebaseRooms.joinRoom(joiningCode)
+                state.selectVariant(Variant.valueOf(room.variant))
+                state.applyOnlineRoom(room)
+                roomCode = code
+                onlinePlayer = Player.O
+                onlineRoom = room
+                state.setOnlinePlayer(Player.O, ready = true)
+                observeRoom(code)
+            } catch (error: FirebaseRoomException) {
+                onlineError = error.message ?: "Could not join that room."
+            } finally {
+                onlineBusy = false
+            }
+        }
+    }
+
+    fun leaveRoom() {
+        val code = roomCode
+        val player = onlinePlayer
+        roomObserver?.cancel()
+        roomObserver = null
+        roomCode = ""
+        onlinePlayer = null
+        onlineRoom = null
+        onlineError = null
+        state.setOnlinePlayer(null)
+        if (code.isNotBlank() && player != null) {
+            scope.launch {
+                try {
+                    firebaseRooms.leaveRoom(code, player)
+                } catch (error: FirebaseRoomException) {
+                    onlineError = error.message ?: "Could not leave the room cleanly."
+                }
+            }
+        }
+    }
+
+    fun publishRoomState() {
+        val code = roomCode
+        val player = onlinePlayer
+        val room = onlineRoom
+        if (code.isBlank() || player == null || room == null) return
+        val updated = FirebaseRoom.from(state, room.hostUid, room.guestUid)
+        scope.launch {
+            try {
+                firebaseRooms.updateRoom(code, player, updated)
+                onlineRoom = updated
+            } catch (error: FirebaseRoomException) {
+                onlineError = error.message ?: "Could not synchronize the move."
+                state.applyOnlineRoom(room)
+            }
+        }
+    }
+
+    DisposableEffect(firebaseRooms) {
+        onDispose {
+            roomObserver?.cancel()
+            firebaseRooms.close()
+        }
+    }
 
     // Audio setup can be slow (opening the device), so load the sounds off the main thread.
     var sound by remember { mutableStateOf<SoundPlayer?>(null) }
@@ -76,7 +189,9 @@ fun App() {
         if (!ended) return
 
         val winner = state.winner
-        prefs.recordRound(state.mode, state.variant, state.difficulty, winner)
+        if (state.mode != Mode.ONLINE) {
+            prefs.recordRound(state.mode, state.variant, state.difficulty, winner)
+        }
         if (winner != null && prefs.haptics) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
         scope.launch {
             delay(180)
@@ -123,15 +238,36 @@ fun App() {
                 SegmentedControl(
                     options = Mode.entries.map { it.label },
                     selected = state.mode.ordinal,
-                    onSelect = { state.selectMode(Mode.entries[it]) },
+                    onSelect = {
+                        val mode = Mode.entries[it]
+                        if (state.mode == Mode.ONLINE && mode != Mode.ONLINE) leaveRoom()
+                        state.selectMode(mode)
+                    },
                 )
 
-                SegmentedControl(
-                    options = Variant.entries.map { it.label },
-                    selected = state.variant.ordinal,
-                    onSelect = { state.selectVariant(Variant.entries[it]) },
-                    compact = true,
-                )
+                if (state.mode != Mode.ONLINE || roomCode.isBlank()) {
+                    SegmentedControl(
+                        options = Variant.entries.map { it.label },
+                        selected = state.variant.ordinal,
+                        onSelect = { state.selectVariant(Variant.entries[it]) },
+                        compact = true,
+                    )
+                }
+
+                if (state.mode == Mode.ONLINE) {
+                    OnlineControls(
+                        roomCode = roomCode,
+                        room = onlineRoom,
+                        player = onlinePlayer,
+                        joiningCode = joiningCode,
+                        busy = onlineBusy,
+                        error = onlineError,
+                        onJoiningCodeChange = { joiningCode = it },
+                        onCreateRoom = ::createRoom,
+                        onJoinRoom = ::joinRoom,
+                        onLeaveRoom = ::leaveRoom,
+                    )
+                }
 
                 AnimatedVisibility(state.mode == Mode.VS_AI) {
                     SegmentedControl(
@@ -155,17 +291,29 @@ fun App() {
                             if (state.canPlay(i)) {
                                 if (prefs.haptics) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 move(i)
+                                if (state.mode == Mode.ONLINE) publishRoomState()
                             }
                         },
                         modifier = Modifier.size(boardSize),
                     )
                 }
 
-                StatusText(state)
+                StatusText(state, onlineRoom)
 
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    PillButton("New Round", onClick = state::newRound, primary = true)
-                    PillButton("Reset Score", onClick = state::resetScores)
+                    if (state.mode != Mode.ONLINE || (state.onlineReady && state.isOver)) {
+                        PillButton(
+                            "New Round",
+                            onClick = {
+                                state.newRound()
+                                if (state.mode == Mode.ONLINE) publishRoomState()
+                            },
+                            primary = true,
+                        )
+                    }
+                    if (state.mode != Mode.ONLINE) {
+                        PillButton("Reset Score", onClick = state::resetScores)
+                    }
                 }
 
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -204,9 +352,22 @@ private fun Title() {
 @Composable
 private fun ScoreRow(state: GameState) {
     val vsAI = state.mode == Mode.VS_AI
+    val online = state.mode == Mode.ONLINE
+    val xLabel = when {
+        vsAI -> "You (X)"
+        online && state.onlinePlayer == Player.O -> "Friend (X)"
+        online -> "You (X)"
+        else -> "Player X"
+    }
+    val oLabel = when {
+        vsAI -> "AI (O)"
+        online && state.onlinePlayer == Player.X -> "Friend (O)"
+        online -> "You (O)"
+        else -> "Player O"
+    }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         ScoreCard(
-            label = if (vsAI) "You (X)" else "Player X",
+            label = xLabel,
             value = state.scoreX,
             accent = Neon.Cyan,
             active = !state.isOver && state.current == Player.X,
@@ -220,7 +381,7 @@ private fun ScoreRow(state: GameState) {
             modifier = Modifier.weight(1f),
         )
         ScoreCard(
-            label = if (vsAI) "AI (O)" else "Player O",
+            label = oLabel,
             value = state.scoreO,
             accent = Neon.Magenta,
             active = !state.isOver && state.current == Player.O,
@@ -230,15 +391,19 @@ private fun ScoreRow(state: GameState) {
 }
 
 @Composable
-private fun StatusText(state: GameState) {
+private fun StatusText(state: GameState, room: FirebaseRoom?) {
     val vsAI = state.mode == Mode.VS_AI
+    val online = state.mode == Mode.ONLINE
     val winner = state.winner
     val status: Pair<String, Color> = when {
-        winner == Player.X -> (if (vsAI) "You win!" else "Player X wins!") to Neon.Cyan
-        winner == Player.O -> (if (vsAI) "AI wins, try again!" else "Player O wins!") to Neon.Magenta
+        online && room?.guestUid == null -> "Waiting for a friend…" to Neon.Muted
+        winner == Player.X -> (if (vsAI || (online && state.onlinePlayer == Player.X)) "You win!" else "Player X wins!") to Neon.Cyan
+        winner == Player.O -> (if (vsAI) "AI wins, try again!" else if (online && state.onlinePlayer == Player.O) "You win!" else if (online) "Friend wins!" else "Player O wins!") to Neon.Magenta
         state.isDraw -> "It's a draw!" to Neon.Text
         state.isAiTurn -> "AI is thinking…" to Neon.Muted
         vsAI -> "Your turn${anyBoard(state)}" to Neon.Text
+        online && state.current == state.onlinePlayer -> "Your turn${anyBoard(state)}" to state.current.color
+        online -> "Friend's turn${anyBoard(state)}" to state.current.color
         else -> "Player ${state.current}'s turn${anyBoard(state)}" to state.current.color
     }
 

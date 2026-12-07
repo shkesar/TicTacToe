@@ -74,6 +74,18 @@ xcrun simctl launch booted github.shkesar.tictactoe
 - **With a Mac:** run `cd iosApp && xcodegen generate && open iosApp.xcodeproj`. Select your Apple ID team under *Signing & Capabilities*, plug in the phone and press Run. A free Apple ID works, but the install expires after 7 days.
 - **From CI:** you need a paid Apple Developer account. Store a signing certificate and provisioning profile as GitHub secrets, then change the `xcodebuild` step to archive and export an `.ipa`.
 
+## Online play
+
+Online rooms use Firebase Anonymous Authentication and the Realtime Database. To enable them:
+1. Create a Firebase project, add a Realtime Database, and enable **Anonymous** sign-in in Authentication.
+2. Publish the rules in [`firebase/database.rules.json`](firebase/database.rules.json) to the Realtime Database.
+3. Copy the project's Web API key and database URL into `FirebaseConfig.API_KEY` and `FirebaseConfig.DATABASE_URL` in [`FirebaseConfig.kt`](composeApp/src/commonMain/kotlin/github/shkesar/tictactoe/FirebaseConfig.kt).
+4. Build and run the app on each device. Select **Online**, create a room, and share its 8-character code; your friend enters the code to join. The host plays X and the guest plays O. Classic, Infinite, and Ultimate use the same room flow.
+
+The Web API key is a public client identifier, not a database password. Do not put a Firebase service-account key or database secret in the app. Keep the published database rules enabled; the rules limit room reads and turns to authenticated room members.
+
+On Desktop, each running app process gets its own anonymous Firebase identity so multiple local instances can play one another. That identity is kept only for the lifetime of the process; Android and iOS continue to persist it across app restarts.
+
 ## Tests
 ```
 gradlew :composeApp:desktopTest
