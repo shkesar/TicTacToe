@@ -3,12 +3,22 @@ package github.shkesar.tictactoe
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.usePinned
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.darwin.Darwin
+import io.ktor.client.plugins.HttpTimeout
 import platform.AVFAudio.AVAudioPlayer
 import platform.AVFAudio.AVAudioSession
 import platform.AVFAudio.AVAudioSessionCategoryAmbient
 import platform.Foundation.NSData
 import platform.Foundation.NSUserDefaults
 import platform.Foundation.create
+
+actual fun createHttpClient(): HttpClient = HttpClient(Darwin) {
+    install(HttpTimeout) {
+        requestTimeoutMillis = 20_000
+        connectTimeoutMillis = 10_000
+    }
+}
 
 actual fun createKeyValueStore(): KeyValueStore {
     val defaults = NSUserDefaults.standardUserDefaults
@@ -17,6 +27,8 @@ actual fun createKeyValueStore(): KeyValueStore {
         override fun put(key: String, value: String) = defaults.setObject(value, forKey = key)
     }
 }
+
+actual val persistFirebaseAuth: Boolean = true
 
 actual val hasHaptics: Boolean = true
 

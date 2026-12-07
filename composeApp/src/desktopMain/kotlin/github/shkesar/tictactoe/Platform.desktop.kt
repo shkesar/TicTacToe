@@ -1,9 +1,19 @@
 package github.shkesar.tictactoe
 
 import java.util.prefs.Preferences
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.cio.CIO
+import io.ktor.client.plugins.HttpTimeout
 import javax.sound.sampled.AudioFormat
 import javax.sound.sampled.AudioSystem
 import javax.sound.sampled.Clip
+
+actual fun createHttpClient(): HttpClient = HttpClient(CIO) {
+    install(HttpTimeout) {
+        requestTimeoutMillis = 20_000
+        connectTimeoutMillis = 10_000
+    }
+}
 
 actual fun createKeyValueStore(): KeyValueStore {
     val prefs = Preferences.userRoot().node("github/shkesar/tictactoe")
@@ -15,6 +25,8 @@ actual fun createKeyValueStore(): KeyValueStore {
         }
     }
 }
+
+actual val persistFirebaseAuth: Boolean = false
 
 actual val hasHaptics: Boolean = false
 
