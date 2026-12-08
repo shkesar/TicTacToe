@@ -1,9 +1,8 @@
 name: Main branch artifacts
 
-# The only CI workflow. Builds Android, iOS, macOS and Windows exactly once for
-# every commit that lands on master/main (direct push or PR merge), runs the
-# tests, and publishes downloadable artifacts (Actions tab → run → Artifacts).
-# Pull requests are not built.
+# Main-branch artifact workflow. Builds Android, iOS, macOS and Windows for
+# every commit that lands on master/main (direct push or PR merge), and publishes
+# downloadable artifacts (Actions tab → run → Artifacts). Tests run on branches.
 on:
   push:
     branches: [master, main]
@@ -74,12 +73,15 @@ jobs:
       - name: Branch name
         run: echo "REF_NAME=${GITHUB_REF_NAME//\//-}" >> "$GITHUB_ENV"
 
-      - name: Prepare
-        run: |
-          chmod +x gradlew
-          ./gradlew :composeApp:iosSimulatorArm64Test
-          brew install xcodegen
-          cd iosApp && xcodegen generate
+      - name: Make Gradle wrapper executable
+        run: chmod +x gradlew
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        working-directory: iosApp
+        run: xcodegen generate
 
       - name: Build for iOS Simulator
         working-directory: iosApp
@@ -130,11 +132,15 @@ jobs:
       - name: Branch name
         run: echo "REF_NAME=${GITHUB_REF_NAME//\//-}" >> "$GITHUB_ENV"
 
-      - name: Prepare
-        run: |
-          chmod +x gradlew
-          brew install xcodegen
-          cd iosApp && xcodegen generate
+      - name: Make Gradle wrapper executable
+        run: chmod +x gradlew
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        working-directory: iosApp
+        run: xcodegen generate
 
       - name: Build for iOS device (unsigned)
         working-directory: iosApp

@@ -55,6 +55,8 @@ Signing and notarizing the app would remove that warning, but it needs a paid Ap
 ## iPhone
 iOS apps can only be compiled on macOS. GitHub Actions ([.github/workflows/main-artifacts.yml](.github/workflows/main-artifacts.yml)) builds an unsigned **iOS Simulator** app and IPA. On pushes to `master`, these are available as Actions artifacts. On a version tag, they are attached to a GitHub Release along with Android, macOS, and Windows builds.
 
+The iOS simulator test suite runs on pushes to non-`master`/`main` branches ([.github/workflows/ios-tests.yml](.github/workflows/ios-tests.yml)), but not in post-merge artifact builds. Each test run uploads a Gradle profile report to help identify slow tasks.
+
 To publish the first release, create and push a version tag on the commit you want to publish:
 ```
 git tag v1.0.0
