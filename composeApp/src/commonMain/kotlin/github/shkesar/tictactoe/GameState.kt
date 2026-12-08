@@ -72,8 +72,17 @@ class GameState(
         !isAiTurn && (mode != Mode.ONLINE || (onlineReady && onlinePlayer == current)) && game.isLegal(index)
 
     /** Places the current player's mark. Returns true if this move ended the round. */
-    fun play(index: Int): Boolean {
-        if (!canPlay(index)) return false
+    fun play(index: Int): Boolean = play(index, aiMove = false)
+
+    /** Places the AI's move after its background search completes. */
+    fun playAiMove(index: Int): Boolean = play(index, aiMove = true)
+
+    private fun play(index: Int, aiMove: Boolean): Boolean {
+        if (aiMove) {
+            if (!isAiTurn || !game.isLegal(index)) return false
+        } else if (!canPlay(index)) {
+            return false
+        }
         game = game.play(index, current)
         when (game.winner) {
             Player.X -> scoreX++

@@ -180,10 +180,10 @@ fun App() {
     }
 
     /** Every move, human or AI, goes through here: sounds, stats, then end-of-round feedback. */
-    fun move(index: Int) {
+    fun move(index: Int, aiMove: Boolean = false) {
         val mover = state.current
         val vanishes = state.vanishingCell != null
-        val ended = state.play(index)
+        val ended = if (aiMove) state.playAiMove(index) else state.play(index)
         playSound(if (mover == Player.X) Sfx.PLACE_X else Sfx.PLACE_O)
         if (vanishes) playSound(Sfx.VANISH)
         if (!ended) return
@@ -214,7 +214,7 @@ fun App() {
             val ai = AI.forDifficulty(state.difficulty)
             val next = async(Dispatchers.Default) { ai.nextMove(game, GameState.AI_PLAYER) }
             delay(450)
-            move(next.await())
+            move(next.await(), aiMove = true)
         }
     }
     // Solve Infinite mode in the background as soon as it's picked, ready for Hard.
