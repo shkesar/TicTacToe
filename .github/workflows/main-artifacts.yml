@@ -19,14 +19,14 @@ jobs:
     name: Android (APK)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: 17
 
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v5
 
       - name: Short SHA
         run: echo "SHORT_SHA=${GITHUB_SHA::7}" >> "$GITHUB_ENV"
@@ -37,7 +37,7 @@ jobs:
           ./gradlew :composeApp:desktopTest :composeApp:assembleDebug :composeApp:assembleRelease
 
       - name: Upload debug APK (installable)
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: TicTacToe-android-debug-${{ env.SHORT_SHA }}
           path: composeApp/build/outputs/apk/debug/*.apk
@@ -45,7 +45,7 @@ jobs:
           retention-days: 30
 
       - name: Upload release APK (unsigned)
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: TicTacToe-android-release-unsigned-${{ env.SHORT_SHA }}
           path: composeApp/build/outputs/apk/release/*.apk
@@ -56,17 +56,17 @@ jobs:
     name: iOS Simulator (.app)
     runs-on: macos-15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: 17
 
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v5
 
       - name: Cache Kotlin/Native toolchain
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         with:
           path: ~/.konan
           key: konan-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml') }}
@@ -101,7 +101,7 @@ jobs:
             zip -qr "$GITHUB_WORKSPACE/out/TicTacToe-ios-simulator.zip" TicTacToe.app)
 
       - name: Upload simulator build
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: TicTacToe-ios-simulator-${{ env.SHORT_SHA }}
           path: out/TicTacToe-ios-simulator.zip
@@ -112,17 +112,17 @@ jobs:
     name: iOS Device (unsigned .ipa)
     runs-on: macos-15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: 17
 
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v5
 
       - name: Cache Kotlin/Native toolchain
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         with:
           path: ~/.konan
           key: konan-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml') }}
@@ -158,7 +158,7 @@ jobs:
           (cd ipa && zip -qr "$GITHUB_WORKSPACE/out/TicTacToe-unsigned.ipa" Payload)
 
       - name: Upload unsigned IPA
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: TicTacToe-ios-unsigned-ipa-${{ env.SHORT_SHA }}
           path: out/TicTacToe-unsigned.ipa
@@ -169,14 +169,14 @@ jobs:
     name: macOS desktop (.dmg)
     runs-on: macos-15   # Apple Silicon; produces an arm64 app
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: 17
 
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v5
 
       - name: Short SHA
         run: echo "SHORT_SHA=${GITHUB_SHA::7}" >> "$GITHUB_ENV"
@@ -187,7 +187,7 @@ jobs:
           ./gradlew :composeApp:packageDmg
 
       - name: Upload DMG
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: TicTacToe-macos-dmg-${{ env.SHORT_SHA }}
           path: composeApp/build/compose/binaries/main/dmg/*.dmg
@@ -201,14 +201,14 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: 17
 
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v5
 
       - name: Short SHA
         run: echo "SHORT_SHA=${GITHUB_SHA::7}" >> "$GITHUB_ENV"
@@ -217,7 +217,7 @@ jobs:
         run: ./gradlew :composeApp:packageMsi
 
       - name: Upload MSI
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: TicTacToe-windows-msi-${{ env.SHORT_SHA }}
           path: composeApp/build/compose/binaries/main/msi/*.msi
@@ -232,7 +232,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v6
         with:
           path: release-assets
 
