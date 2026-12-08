@@ -231,13 +231,14 @@ fun App() {
                     .windowInsetsPadding(WindowInsets.safeDrawing)
                     .padding(horizontal = 20.dp, vertical = 16.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Title()
 
                 SegmentedControl(
                     options = Mode.entries.map { it.label },
                     selected = state.mode.ordinal,
+                    compact = true,
                     onSelect = {
                         val mode = Mode.entries[it]
                         if (state.mode == Mode.ONLINE && mode != Mode.ONLINE) leaveRoom()

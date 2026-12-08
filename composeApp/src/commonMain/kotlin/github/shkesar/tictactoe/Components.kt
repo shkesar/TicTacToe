@@ -15,7 +15,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -32,6 +34,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -48,6 +51,8 @@ fun SegmentedControl(
 ) {
     Row(
         modifier
+            .widthIn(max = 420.dp)
+            .fillMaxWidth()
             .clip(Pill)
             .background(Color.White.copy(alpha = 0.06f))
             .border(1.dp, Color.White.copy(alpha = 0.12f), Pill)
@@ -58,12 +63,13 @@ fun SegmentedControl(
             val isSelected = i == selected
             Box(
                 Modifier
+                    .weight(1f)
                     .clip(Pill)
                     .background(if (isSelected) Neon.selected else SolidColor(Color.Transparent))
                     .clickable { onSelect(i) }
                     .padding(
-                        horizontal = if (compact) 16.dp else 22.dp,
-                        vertical = if (compact) 7.dp else 10.dp,
+                        horizontal = if (compact) 4.dp else 22.dp,
+                        vertical = if (compact) 5.dp else 10.dp,
                     ),
                 contentAlignment = Alignment.Center,
             ) {
@@ -71,7 +77,10 @@ fun SegmentedControl(
                     label,
                     color = if (isSelected) Color.White else Neon.Muted,
                     fontWeight = FontWeight.Bold,
-                    fontSize = if (compact) 13.sp else 15.sp,
+                    fontSize = if (compact) 12.sp else 15.sp,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }
