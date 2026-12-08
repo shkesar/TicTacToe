@@ -35,3 +35,6 @@ bin/
 # OS files
 .DS_Store
 Thumbs.db
+
+# Local planning notes
+/TicTacToe-Ultimate.md

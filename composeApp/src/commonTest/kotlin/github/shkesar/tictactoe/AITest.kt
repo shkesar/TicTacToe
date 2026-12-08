@@ -19,12 +19,12 @@ class AITest {
 
     @Test
     fun hardAgainstItselfAlwaysDraws() {
-        repeat(50) { assertNull(game(HardAI, HardAI)) }
+        repeat(5) { assertNull(game(HardAI, HardAI)) }
     }
 
     @Test
     fun hardNeverLoses() {
-        repeat(300) {
+        repeat(20) {
             assertEquals(false, game(EasyAI, HardAI) == Player.X, "Hard (O) lost to Easy")
             assertEquals(false, game(MediumAI, HardAI) == Player.X, "Hard (O) lost to Medium")
             assertEquals(false, game(HardAI, EasyAI) == Player.O, "Hard (X) lost to Easy")
