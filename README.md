@@ -1,6 +1,6 @@
 # TicTacToe
 
-A neon Tic-Tac-Toe game for **Android**, **iPhone** and **desktop**. It is one Kotlin codebase built with [Compose Multiplatform](https://www.jetbrains.com/compose-multiplatform/).
+A neon Tic-Tac-Toe game for **Android**, **iPhone** and **desktop**. Game rules and session behavior are shared in Kotlin; Android uses Jetpack Compose, iPhone uses SwiftUI, and desktop uses Compose Multiplatform.
 
 ## Features
 - **vs AI** with three difficulty levels:
@@ -18,11 +18,12 @@ A neon Tic-Tac-Toe game for **Android**, **iPhone** and **desktop**. It is one K
 ## Project layout
 | Path | What |
 | --- | --- |
-| `composeApp/src/commonMain` | Shared game logic (`Board`, `AI`, `GameState`) and the whole UI (`App`, `GameBoard`, `Components`) |
-| `composeApp/src/androidMain` | Android entry point, manifest, launcher icon |
-| `composeApp/src/iosMain` | `MainViewController()` used by the iOS app |
+| `composeApp/src/commonMain` | Shared game logic, AI, preferences, and the `MobileGameSession` bridge |
+| `composeApp/src/androidMain` | Android entry point and native Compose screen |
+| `composeApp/src/iosMain` | iOS platform implementations used by the shared game session |
 | `composeApp/src/desktopMain` | Desktop window |
-| `iosApp/` | Swift wrapper app plus `project.yml` ([XcodeGen](https://github.com/yonaskolb/XcodeGen)) |
+| `iosApp/iosApp` | Native SwiftUI screen and app entry point |
+| `iosApp/project.yml` | Xcode project definition ([XcodeGen](https://github.com/yonaskolb/XcodeGen)) |
 
 ## Requirements
 - JDK 17 or newer
