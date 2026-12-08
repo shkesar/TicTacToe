@@ -64,17 +64,39 @@ object HardAI : AI {
             return InfiniteSolver.bestMoves(position, me)?.random(Random) ?: MediumAI.nextMove(position, me)
         }
         val board = position.board
-        val scored = board.emptyCells.map { i -> i to minimax(board.place(i, me), me.other, me, 1) }
+        val scored = board.emptyCells.map { i ->
+            i to minimax(board.place(i, me), me.other, me, 1, Int.MIN_VALUE, Int.MAX_VALUE)
+        }
         val best = scored.maxOf { it.second }
         return scored.filter { it.second == best }.random(Random).first
     }
 
-    private fun minimax(b: Board, toMove: Player, me: Player, depth: Int): Int {
+    private fun minimax(
+        b: Board,
+        toMove: Player,
+        me: Player,
+        depth: Int,
+        alpha: Int,
+        beta: Int,
+    ): Int {
         if (b.winningLine(me) != null) return 10 - depth
         if (b.winningLine(me.other) != null) return depth - 10
         if (b.isFull) return 0
 
-        val scores = b.emptyCells.map { minimax(b.place(it, toMove), toMove.other, me, depth + 1) }
-        return if (toMove == me) scores.max() else scores.min()
+        var best = if (toMove == me) Int.MIN_VALUE else Int.MAX_VALUE
+        var a = alpha
+        var z = beta
+        for (cell in b.emptyCells) {
+            val score = minimax(b.place(cell, toMove), toMove.other, me, depth + 1, a, z)
+            if (toMove == me) {
+                best = maxOf(best, score)
+                a = maxOf(a, best)
+            } else {
+                best = minOf(best, score)
+                z = minOf(z, best)
+            }
+            if (a >= z) break
+        }
+        return best
     }
 }
