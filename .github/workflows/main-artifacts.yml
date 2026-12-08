@@ -28,8 +28,8 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v5
 
-      - name: Short SHA
-        run: echo "SHORT_SHA=${GITHUB_SHA::7}" >> "$GITHUB_ENV"
+      - name: Branch name
+        run: echo "REF_NAME=${GITHUB_REF_NAME//\//-}" >> "$GITHUB_ENV"
 
       - name: Run tests and build debug and release APKs
         run: |
@@ -39,7 +39,7 @@ jobs:
       - name: Upload debug APK (installable)
         uses: actions/upload-artifact@v5
         with:
-          name: TicTacToe-android-debug-${{ env.SHORT_SHA }}
+          name: TicTacToe-android-debug-${{ env.REF_NAME }}
           path: composeApp/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 30
@@ -47,7 +47,7 @@ jobs:
       - name: Upload release APK (unsigned)
         uses: actions/upload-artifact@v5
         with:
-          name: TicTacToe-android-release-unsigned-${{ env.SHORT_SHA }}
+          name: TicTacToe-android-release-unsigned-${{ env.REF_NAME }}
           path: composeApp/build/outputs/apk/release/*.apk
           if-no-files-found: error
           retention-days: 30
@@ -71,8 +71,8 @@ jobs:
           path: ~/.konan
           key: konan-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml') }}
 
-      - name: Short SHA
-        run: echo "SHORT_SHA=${GITHUB_SHA::7}" >> "$GITHUB_ENV"
+      - name: Branch name
+        run: echo "REF_NAME=${GITHUB_REF_NAME//\//-}" >> "$GITHUB_ENV"
 
       - name: Prepare
         run: |
@@ -103,7 +103,7 @@ jobs:
       - name: Upload simulator build
         uses: actions/upload-artifact@v5
         with:
-          name: TicTacToe-ios-simulator-${{ env.SHORT_SHA }}
+          name: TicTacToe-ios-simulator-${{ env.REF_NAME }}
           path: out/TicTacToe-ios-simulator.zip
           if-no-files-found: error
           retention-days: 30
@@ -127,8 +127,8 @@ jobs:
           path: ~/.konan
           key: konan-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml') }}
 
-      - name: Short SHA
-        run: echo "SHORT_SHA=${GITHUB_SHA::7}" >> "$GITHUB_ENV"
+      - name: Branch name
+        run: echo "REF_NAME=${GITHUB_REF_NAME//\//-}" >> "$GITHUB_ENV"
 
       - name: Prepare
         run: |
@@ -160,7 +160,7 @@ jobs:
       - name: Upload unsigned IPA
         uses: actions/upload-artifact@v5
         with:
-          name: TicTacToe-ios-unsigned-ipa-${{ env.SHORT_SHA }}
+          name: TicTacToe-ios-unsigned-ipa-${{ env.REF_NAME }}
           path: out/TicTacToe-unsigned.ipa
           if-no-files-found: error
           retention-days: 30
@@ -178,8 +178,8 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v5
 
-      - name: Short SHA
-        run: echo "SHORT_SHA=${GITHUB_SHA::7}" >> "$GITHUB_ENV"
+      - name: Branch name
+        run: echo "REF_NAME=${GITHUB_REF_NAME//\//-}" >> "$GITHUB_ENV"
 
       - name: Build DMG
         run: |
@@ -189,7 +189,7 @@ jobs:
       - name: Upload DMG
         uses: actions/upload-artifact@v5
         with:
-          name: TicTacToe-macos-dmg-${{ env.SHORT_SHA }}
+          name: TicTacToe-macos-dmg-${{ env.REF_NAME }}
           path: composeApp/build/compose/binaries/main/dmg/*.dmg
           if-no-files-found: error
           retention-days: 30
@@ -210,8 +210,8 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v5
 
-      - name: Short SHA
-        run: echo "SHORT_SHA=${GITHUB_SHA::7}" >> "$GITHUB_ENV"
+      - name: Branch name
+        run: echo "REF_NAME=${GITHUB_REF_NAME//\//-}" >> "$GITHUB_ENV"
 
       - name: Build MSI
         run: ./gradlew :composeApp:packageMsi
@@ -219,7 +219,7 @@ jobs:
       - name: Upload MSI
         uses: actions/upload-artifact@v5
         with:
-          name: TicTacToe-windows-msi-${{ env.SHORT_SHA }}
+          name: TicTacToe-windows-msi-${{ env.REF_NAME }}
           path: composeApp/build/compose/binaries/main/msi/*.msi
           if-no-files-found: error
           retention-days: 30
