@@ -68,14 +68,7 @@ struct MobileGameView: View {
                 .frame(maxWidth: 520)
                 .frame(maxWidth: .infinity)
             }
-            .background(
-                LinearGradient(
-                    colors: [Color.gameTop, Color.gameMiddle, Color.gameBottom],
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
-                .ignoresSafeArea()
-            )
+            .background(AnimatedGameBackground().ignoresSafeArea())
             .navigationTitle("Tic-Tac-Toe")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -353,6 +346,110 @@ private struct NativeGameBoard: View {
     }
 }
 
+/// SwiftUI counterpart of the shared Compose background (GameBackground.kt); keep the two in step.
+private struct AnimatedGameBackground: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        ZStack {
+            LinearGradient(
+                colors: [Color.gameTop, Color.gameMiddle, Color.gameBottom],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+            // The motion is slow, so 30 fps is plenty.
+            TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: reduceMotion)) { timeline in
+                let time = reduceMotion ? 0 : timeline.date.timeIntervalSinceReferenceDate
+                Canvas { context, size in
+                    draw(
+                        in: context,
+                        size: size,
+                        // Side to side over 18 s each way, and a glow pulse over 5.2 s each way.
+                        drift: CGFloat(sin(time * .pi / 18)),
+                        glow: 0.86 - 0.14 * cos(time * .pi / 5.2)
+                    )
+                }
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+
+    private func draw(in context: GraphicsContext, size: CGSize, drift: CGFloat, glow: Double) {
+        let minDimension = min(size.width, size.height)
+        let driftX = drift * size.width * 0.045
+
+        func circle(_ center: CGPoint, _ radius: CGFloat) -> Path {
+            Path(ellipseIn: CGRect(x: center.x - radius, y: center.y - radius, width: radius * 2, height: radius * 2))
+        }
+
+        func drawGlow(_ colors: [Color], at center: CGPoint) {
+            let radius = minDimension * 0.72
+            context.fill(
+                circle(center, radius),
+                with: .radialGradient(Gradient(colors: colors), center: center, startRadius: 0, endRadius: radius)
+            )
+        }
+        drawGlow(
+            [.neonCyan.opacity(0.14 * glow), .neonCyan.opacity(0.035), .neonCyan.opacity(0)],
+            at: CGPoint(x: size.width * 0.08 + driftX, y: size.height * 0.2)
+        )
+        drawGlow(
+            [.neonMagenta.opacity(0.11 * glow), .neonPurple.opacity(0.035), .neonPurple.opacity(0)],
+            at: CGPoint(x: size.width * 0.92 - driftX, y: size.height * 0.78)
+        )
+
+        // A ghost board partly off the bottom-right corner.
+        let side = minDimension * 0.42
+        let board = CGRect(
+            x: size.width - side * 0.76 + driftX,
+            y: size.height - side * 0.82,
+            width: side,
+            height: side
+        )
+        var grid = Path(roundedRect: board, cornerRadius: side * 0.08)
+        for division in 1...2 {
+            let offset = side * CGFloat(division) / 3
+            grid.move(to: CGPoint(x: board.minX + offset, y: board.minY))
+            grid.addLine(to: CGPoint(x: board.minX + offset, y: board.maxY))
+            grid.move(to: CGPoint(x: board.minX, y: board.minY + offset))
+            grid.addLine(to: CGPoint(x: board.maxX, y: board.minY + offset))
+        }
+        context.stroke(grid, with: .color(.neonCyan.opacity(0.055)), lineWidth: 2)
+
+        let half = side * 0.09
+        let markStyle = StrokeStyle(lineWidth: side * 0.18 * 0.12, lineCap: .round)
+        for fraction in [1.0 / 6, 5.0 / 6] {
+            let center = CGPoint(x: board.minX + side * fraction, y: board.minY + side * fraction)
+            var cross = Path()
+            cross.move(to: CGPoint(x: center.x - half, y: center.y - half))
+            cross.addLine(to: CGPoint(x: center.x + half, y: center.y + half))
+            cross.move(to: CGPoint(x: center.x + half, y: center.y - half))
+            cross.addLine(to: CGPoint(x: center.x - half, y: center.y + half))
+            context.stroke(cross, with: .color(.neonCyan.opacity(0.07)), style: markStyle)
+        }
+        context.stroke(
+            circle(CGPoint(x: board.midX, y: board.midY), half),
+            with: .color(.neonMagenta.opacity(0.07)),
+            style: markStyle
+        )
+
+        let spacing: CGFloat = 52
+        for column in 0...Int(size.width / spacing) {
+            for row in 0...Int(size.height / spacing) {
+                let center = CGPoint(
+                    x: (CGFloat(column) + 0.5) * spacing,
+                    y: (CGFloat(row) + 0.5) * spacing + drift * 2
+                )
+                let color: Color = (column + row).isMultiple(of: 2)
+                    ? .neonCyan.opacity(0.035)
+                    : .neonMagenta.opacity(0.028)
+                context.fill(circle(center, 1.2), with: .color(color))
+            }
+        }
+    }
+}
+
 private struct GameSettingsView: View {
     @ObservedObject var model: MobileGameModel
     let snapshot: MobileGameSnapshot
@@ -462,6 +559,9 @@ private func difficultyLabel(_ difficulty: String) -> String {
 }
 
 private extension Color {
+    static let neonCyan = Color(red: 0, green: 0.96, blue: 1)
+    static let neonMagenta = Color(red: 1, green: 0.18, blue: 0.59)
+    static let neonPurple = Color(red: 0.48, green: 0.18, blue: 0.97)
     static let gameTop = Color(red: 0.06, green: 0.05, blue: 0.16)
     static let gameMiddle = Color(red: 0.10, green: 0.10, blue: 0.18)
     static let gameBottom = Color(red: 0.08, green: 0.13, blue: 0.24)
