@@ -224,6 +224,7 @@ fun App() {
 
     MaterialTheme(colorScheme = darkColorScheme()) {
         Box(Modifier.fillMaxSize().background(Neon.background), contentAlignment = Alignment.TopCenter) {
+            AnimatedGameBackground(Modifier.fillMaxSize())
             Column(
                 Modifier
                     .fillMaxSize()
