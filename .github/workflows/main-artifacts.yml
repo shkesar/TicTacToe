@@ -298,6 +298,7 @@ jobs:
             RELEASE_TAG="$GITHUB_REF_NAME"
           fi
           gh release create "$RELEASE_TAG" release-assets/*/* \
+            --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" \
             --title "TicTacToe $RELEASE_TAG" \
             --generate-notes

@@ -1,0 +1,471 @@
+import SwiftUI
+import UIKit
+import ComposeApp
+
+private final class MobileGameModel: ObservableObject, MobileGameObserver {
+    let session: MobileGameSession
+    @Published var snapshot: MobileGameSnapshot
+    private var observerID: Int64 = 0
+
+    init() {
+        let session = MobileGameSession()
+        self.session = session
+        self.snapshot = session.snapshot
+        self.observerID = session.addObserver(observer: self)
+    }
+
+    func onSnapshot(snapshot: MobileGameSnapshot) {
+        DispatchQueue.main.async {
+            self.snapshot = snapshot
+        }
+    }
+
+    deinit {
+        session.removeObserver(id: observerID)
+        session.close()
+    }
+
+    func selectMode(_ mode: String) { session.selectMode(name: mode) }
+    func selectVariant(_ variant: String) { session.selectVariant(name: variant) }
+    func selectDifficulty(_ difficulty: String) { session.selectDifficulty(name: difficulty) }
+    func setJoiningCode(_ code: String) { session.setJoiningCode(value: code) }
+    func play(_ index: Int) { session.play(index: Int32(index)) }
+    func toggleSound() { session.toggleSound() }
+    func toggleHaptics() { session.toggleHaptics() }
+    func resetScores() { session.resetScores() }
+    func newRound() { session.doNewRound() }
+    func resetStats() { session.resetStats() }
+}
+
+struct MobileGameView: View {
+    @StateObject private var model = MobileGameModel()
+    @State private var setupExpanded = false
+    @State private var showingSettings = false
+    @State private var showingStats = false
+    @State private var statsVariant = "CLASSIC"
+    @State private var confirmResetStats = false
+
+    var body: some View {
+        NavigationView {
+            ScrollView {
+                VStack(spacing: 16) {
+                    modePicker
+                    setupDisclosure
+                    if model.snapshot.mode == "ONLINE" {
+                        OnlineRoomControls(model: model, snapshot: model.snapshot)
+                    }
+                    scoreRow
+                    NativeGameBoard(snapshot: model.snapshot, onPlay: model.play)
+                        .frame(maxWidth: 440)
+                    Text(model.snapshot.status)
+                        .font(.title3.weight(.bold))
+                        .foregroundStyle(.primary)
+                        .multilineTextAlignment(.center)
+                    gameActions
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 12)
+                .frame(maxWidth: 520)
+                .frame(maxWidth: .infinity)
+            }
+            .background(
+                LinearGradient(
+                    colors: [Color.gameTop, Color.gameMiddle, Color.gameBottom],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+                .ignoresSafeArea()
+            )
+            .navigationTitle("Tic-Tac-Toe")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItemGroup(placement: .navigationBarTrailing) {
+                    Button("Stats") { showingStats = true }
+                    Button {
+                        showingSettings = true
+                    } label: {
+                        Image(systemName: "gearshape")
+                            .accessibilityLabel("Settings")
+                    }
+                }
+            }
+            .onChange(of: model.snapshot.hapticSequence) { _ in
+                guard model.snapshot.hapticsEnabled else { return }
+                let style: UIImpactFeedbackGenerator.FeedbackStyle =
+                    model.snapshot.hapticKind == "win" ? .heavy : .light
+                let generator = UIImpactFeedbackGenerator(style: style)
+                generator.prepare()
+                generator.impactOccurred()
+            }
+            .sheet(isPresented: $showingSettings) {
+                GameSettingsView(model: model, snapshot: model.snapshot)
+            }
+            .sheet(isPresented: $showingStats) {
+                GameStatsView(model: model, snapshot: model.snapshot, variant: $statsVariant)
+            }
+            .preferredColorScheme(.dark)
+        }
+        .navigationViewStyle(.stack)
+    }
+
+    private var modePicker: some View {
+        Picker("Game mode", selection: Binding(
+            get: { model.snapshot.mode },
+            set: model.selectMode
+        )) {
+            Text("vs AI").tag("VS_AI")
+            Text("2 Players").tag("TWO_PLAYER")
+            Text("Online").tag("ONLINE")
+        }
+        .pickerStyle(.segmented)
+        .accessibilityLabel("Game mode")
+    }
+
+    private var setupDisclosure: some View {
+        DisclosureGroup(isExpanded: $setupExpanded) {
+            VStack(alignment: .leading, spacing: 12) {
+                Picker("Rules", selection: Binding(
+                    get: { model.snapshot.variant },
+                    set: model.selectVariant
+                )) {
+                    Text("Classic").tag("CLASSIC")
+                    Text("Infinite").tag("INFINITE")
+                    Text("Ultimate").tag("ULTIMATE")
+                }
+                .pickerStyle(.menu)
+
+                if model.snapshot.mode == "VS_AI" {
+                    Picker("Difficulty", selection: Binding(
+                        get: { model.snapshot.difficulty },
+                        set: model.selectDifficulty
+                    )) {
+                        Text("Easy").tag("EASY")
+                        Text("Medium").tag("MEDIUM")
+                        Text("Hard").tag("HARD")
+                    }
+                    .pickerStyle(.segmented)
+                }
+            }
+            .padding(.top, 8)
+        } label: {
+            HStack {
+                Label("Game setup", systemImage: "slider.horizontal.3")
+                Spacer()
+                Text(variantLabel(model.snapshot.variant))
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .padding(12)
+        .background(Color.gameCard, in: RoundedRectangle(cornerRadius: 14))
+    }
+
+    private var scoreRow: some View {
+        HStack(spacing: 8) {
+            scoreCard(label: xLabel, value: model.snapshot.scoreX, color: .cyan)
+            scoreCard(label: "Draws", value: model.snapshot.draws, color: .white)
+            scoreCard(label: oLabel, value: model.snapshot.scoreO, color: .pink)
+        }
+    }
+
+    private var xLabel: String {
+        if model.snapshot.mode == "VS_AI" { return "You (X)" }
+        if model.snapshot.mode == "ONLINE" && model.snapshot.onlinePlayer == "O" { return "Friend (X)" }
+        return model.snapshot.mode == "ONLINE" ? "You (X)" : "Player X"
+    }
+
+    private var oLabel: String {
+        if model.snapshot.mode == "VS_AI" { return "AI (O)" }
+        if model.snapshot.mode == "ONLINE" && model.snapshot.onlinePlayer == "X" { return "Friend (O)" }
+        return model.snapshot.mode == "ONLINE" ? "You (O)" : "Player O"
+    }
+
+    private func scoreCard(label: String, value: Int32, color: Color) -> some View {
+        VStack(spacing: 5) {
+            Text(label).font(.caption.weight(.semibold)).foregroundStyle(.secondary).lineLimit(1)
+            Text("\(value)").font(.title.bold()).foregroundStyle(color)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 10)
+        .background(Color.gameCard, in: RoundedRectangle(cornerRadius: 14))
+    }
+
+    @ViewBuilder
+    private var gameActions: some View {
+        HStack(spacing: 12) {
+            if model.snapshot.mode != "ONLINE" || (model.snapshot.onlineReady && model.snapshot.isOver) {
+                Button("New Round", action: model.newRound)
+                    .buttonStyle(.borderedProminent)
+                    .tint(.purple)
+            }
+            if model.snapshot.mode != "ONLINE" {
+                Button("Reset Score", action: model.resetScores)
+                    .buttonStyle(.bordered)
+            }
+        }
+    }
+}
+
+private struct OnlineRoomControls: View {
+    @ObservedObject var model: MobileGameModel
+    let snapshot: MobileGameSnapshot
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if !snapshot.firebaseConfigured {
+                Text("Configure Firebase to enable online rooms.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            } else if snapshot.roomCode.isEmpty {
+                Button(action: model.session.createRoom) {
+                    Label("Create room", systemImage: "person.2.badge.plus")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(snapshot.onlineBusy)
+
+                HStack {
+                    TextField("8-character room code", text: Binding(
+                        get: { model.snapshot.joiningCode },
+                        set: model.setJoiningCode
+                    ))
+                    .textInputAutocapitalization(.characters)
+                    .autocorrectionDisabled()
+                    .textFieldStyle(.roundedBorder)
+                    Button("Join", action: model.session.joinRoom)
+                        .buttonStyle(.bordered)
+                        .disabled(snapshot.onlineBusy || snapshot.joiningCode.count != 8)
+                }
+                if snapshot.onlineBusy { ProgressView("Connecting…") }
+            } else {
+                Text("Room \(snapshot.roomCode) · You are \(snapshot.onlinePlayer)")
+                    .font(.headline)
+                Label(
+                    snapshot.roomGuestConnected ? "Friend connected" : "Waiting for a friend",
+                    systemImage: snapshot.roomGuestConnected ? "person.2.fill" : "clock"
+                )
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                HStack {
+                    Button("Copy code") {
+                        UIPasteboard.general.string = snapshot.roomCode
+                    }
+                    .buttonStyle(.bordered)
+                    Button("Leave room", action: model.session.leaveRoom)
+                        .buttonStyle(.bordered)
+                }
+            }
+            if !snapshot.onlineError.isEmpty {
+                Text(snapshot.onlineError).font(.footnote).foregroundStyle(.pink)
+            }
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.gameCard, in: RoundedRectangle(cornerRadius: 14))
+    }
+}
+
+private struct NativeGameBoard: View {
+    let snapshot: MobileGameSnapshot
+    let onPlay: (Int) -> Void
+
+    var body: some View {
+        if snapshot.variant == "ULTIMATE" {
+            ultimateBoard
+        } else {
+            singleBoard
+        }
+    }
+
+    private var singleBoard: some View {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 3), spacing: 10) {
+            ForEach(0..<9, id: \.self) { index in
+                cell(index: index, last: false)
+                    .aspectRatio(1, contentMode: .fit)
+            }
+        }
+    }
+
+    private var ultimateBoard: some View {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 8) {
+            ForEach(0..<9, id: \.self) { board in
+                ZStack {
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 2), count: 3), spacing: 2) {
+                        ForEach(0..<9, id: \.self) { cellIndex in
+                            cell(index: board * 9 + cellIndex, last: snapshot.lastCell == board * 9 + cellIndex)
+                        }
+                    }
+                    if let owner = snapshot.boardOwnerAt(index: Int32(board)) {
+                        Text(owner)
+                            .font(.system(size: 38, weight: .black, design: .rounded))
+                            .foregroundStyle(markColor(owner).opacity(0.82))
+                            .allowsHitTesting(false)
+                    }
+                }
+                .padding(5)
+                .aspectRatio(1, contentMode: .fit)
+                .background(Color.gameCard, in: RoundedRectangle(cornerRadius: 12))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 12)
+                        .stroke(boardIsActive(board) ? .cyan.opacity(0.8) : Color.white.opacity(0.1), lineWidth: boardIsActive(board) ? 2 : 1)
+                }
+                .opacity(snapshot.isWinningIndex(index: Int32(board)) || snapshot.winningLine.isEmpty ? 1 : 0.4)
+            }
+        }
+    }
+
+    private func cell(index: Int, last: Bool) -> some View {
+        let player = snapshot.cellAt(index: Int32(index))
+        let winning = snapshot.isWinningIndex(index: Int32(index))
+        let legal = snapshot.isLegalMove(index: Int32(index))
+        let dimmed = !snapshot.winningLine.isEmpty && !winning
+
+        return Button {
+            onPlay(index)
+        } label: {
+            ZStack {
+                RoundedRectangle(cornerRadius: snapshot.variant == "ULTIMATE" ? 5 : 16)
+                    .fill(winning ? Color.gameWin : Color.gameTile)
+                if let player {
+                    Text(player)
+                        .font(.system(size: snapshot.variant == "ULTIMATE" ? 20 : 54, weight: .black, design: .rounded))
+                        .foregroundStyle(markColor(player))
+                        .opacity(index == Int(snapshot.vanishingCell) ? 0.4 : 1)
+                        .scaleEffect(winning ? 1.05 : 1)
+                }
+            }
+            .overlay {
+                RoundedRectangle(cornerRadius: snapshot.variant == "ULTIMATE" ? 5 : 16)
+                    .stroke(
+                        winning ? Color.yellow : (last && player != nil ? markColor(player!) : Color.white.opacity(0.1)),
+                        lineWidth: winning || last ? 2 : 1
+                    )
+            }
+        }
+        .buttonStyle(.plain)
+        .disabled(!legal)
+        .opacity(dimmed ? 0.35 : 1)
+        .animation(.easeInOut(duration: 0.2), value: player)
+    }
+
+    private func boardIsActive(_ board: Int) -> Bool {
+        (0..<9).contains { snapshot.isLegalMove(index: Int32(board * 9 + $0)) }
+    }
+}
+
+private struct GameSettingsView: View {
+    @ObservedObject var model: MobileGameModel
+    let snapshot: MobileGameSnapshot
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationView {
+            Form {
+                Toggle("Sound effects", isOn: Binding(
+                    get: { model.snapshot.soundEnabled },
+                    set: { _ in model.toggleSound() }
+                ))
+                if snapshot.hapticsAvailable {
+                    Toggle("Haptic feedback", isOn: Binding(
+                        get: { model.snapshot.hapticsEnabled },
+                        set: { _ in model.toggleHaptics() }
+                    ))
+                }
+            }
+            .navigationTitle("Settings")
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { dismiss() }
+                }
+            }
+        }
+        .preferredColorScheme(.dark)
+    }
+}
+
+private struct GameStatsView: View {
+    @ObservedObject var model: MobileGameModel
+    let snapshot: MobileGameSnapshot
+    @Binding var variant: String
+    @Environment(\.dismiss) private var dismiss
+    @State private var confirmReset = false
+
+    private var rows: [MobileStatsRow] {
+        (0..<Int(snapshot.statsRowCount)).compactMap {
+            snapshot.statsRowAt(index: Int32($0))
+        }.filter { $0.variant == variant }
+    }
+
+    var body: some View {
+        NavigationView {
+            Form {
+                Picker("Rules", selection: $variant) {
+                    Text("Classic").tag("CLASSIC")
+                    Text("Infinite").tag("INFINITE")
+                    Text("Ultimate").tag("ULTIMATE")
+                }
+                Section("vs AI") {
+                    ForEach(rows.filter { $0.category == "VS_AI" }, id: \.difficulty) { row in
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(difficultyLabel(row.difficulty)).font(.headline)
+                            Text("\(row.wins) wins · \(row.losses) losses · \(row.draws) draws")
+                                .font(.subheadline).foregroundStyle(.secondary)
+                            Text("Win rate \(row.winPercent < 0 ? "—" : "\(row.winPercent)%") · Streak \(row.streak) · Best \(row.bestStreak)")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                }
+                Section("2 Players") {
+                    if let row = rows.first(where: { $0.category == "TWO_PLAYER" }) {
+                        Text("\(row.wins) X wins · \(row.draws) draws · \(row.losses) O wins")
+                    }
+                }
+                Section {
+                    Button("Reset all statistics", role: .destructive) {
+                        confirmReset = true
+                    }
+                }
+            }
+            .navigationTitle("Statistics")
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { dismiss() }
+                }
+            }
+            .confirmationDialog("Reset all statistics?", isPresented: $confirmReset) {
+                Button("Reset statistics", role: .destructive) { model.resetStats() }
+                Button("Cancel", role: .cancel) {}
+            }
+        }
+        .preferredColorScheme(.dark)
+    }
+}
+
+private func markColor(_ player: String) -> Color {
+    player == "X" ? .cyan : .pink
+}
+
+private func variantLabel(_ variant: String) -> String {
+    switch variant {
+    case "INFINITE": return "Infinite"
+    case "ULTIMATE": return "Ultimate"
+    default: return "Classic"
+    }
+}
+
+private func difficultyLabel(_ difficulty: String) -> String {
+    switch difficulty {
+    case "EASY": return "Easy"
+    case "HARD": return "Hard"
+    default: return "Medium"
+    }
+}
+
+private extension Color {
+    static let gameTop = Color(red: 0.06, green: 0.05, blue: 0.16)
+    static let gameMiddle = Color(red: 0.10, green: 0.10, blue: 0.18)
+    static let gameBottom = Color(red: 0.08, green: 0.13, blue: 0.24)
+    static let gameCard = Color(red: 0.11, green: 0.12, blue: 0.24)
+    static let gameTile = Color(red: 0.10, green: 0.14, blue: 0.27)
+    static let gameWin = Color(red: 0.16, green: 0.21, blue: 0.37)
+}

@@ -15,6 +15,6 @@ class MainActivity : ComponentActivity() {
         )
         super.onCreate(savedInstanceState)
         appContext = applicationContext
-        setContent { App() }
+        setContent { AndroidApp() }
     }
 }
