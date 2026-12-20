@@ -2,7 +2,7 @@ package github.shkesar.tictactoe
 
 import io.ktor.client.HttpClient
 import io.ktor.client.plugins.HttpRequestTimeoutException
-import io.ktor.client.plugins.HttpTimeout
+import io.ktor.client.plugins.HttpTimeoutConfig
 import io.ktor.client.plugins.expectSuccess
 import io.ktor.client.plugins.timeout
 import io.ktor.client.request.header
@@ -220,7 +220,7 @@ class FirebaseRooms(
             val url = "$databaseUrl/rooms/$code.json?auth=${token.encodeQueryParameter()}"
             client.prepareGet(url) {
                 header(HttpHeaders.Accept, "text/event-stream")
-                timeout { requestTimeoutMillis = HttpTimeout.INFINITE_TIMEOUT_MS }
+                timeout { requestTimeoutMillis = HttpTimeoutConfig.INFINITE_TIMEOUT_MS }
             }.execute { response ->
                 requireSuccess(response)
                 val channel = response.bodyAsChannel()

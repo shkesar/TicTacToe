@@ -1,6 +1,6 @@
 # TicTacToe
 
-A neon Tic-Tac-Toe game for **Android**, **iPhone** and **desktop**. Game rules and session behavior are shared in Kotlin; Android uses Jetpack Compose, iPhone uses SwiftUI, and desktop uses Compose Multiplatform.
+A neon Tic-Tac-Toe game for **Android**, **iPhone**, the **web** and **desktop**. Game rules and session behavior are shared in Kotlin; Android uses Jetpack Compose, iPhone uses SwiftUI, and web and desktop share a Compose Multiplatform screen.
 
 ## Features
 - **vs AI** with three difficulty levels:
@@ -22,6 +22,7 @@ A neon Tic-Tac-Toe game for **Android**, **iPhone** and **desktop**. Game rules 
 | `composeApp/src/androidMain` | Android entry point and native Compose screen |
 | `composeApp/src/iosMain` | iOS platform implementations used by the shared game session |
 | `composeApp/src/desktopMain` | Desktop window |
+| `composeApp/src/wasmJsMain` | Web entry point, page and browser storage/audio |
 | `iosApp/iosApp` | Native SwiftUI screen and app entry point |
 | `iosApp/project.yml` | Xcode project definition ([XcodeGen](https://github.com/yonaskolb/XcodeGen)) |
 
@@ -37,6 +38,15 @@ gradlew assembleDebug
 The APK is written to `composeApp/build/outputs/apk/debug/composeApp-debug.apk`. To install it, use one of these:
 - Connect the phone with USB debugging on and run `adb install -r composeApp/build/outputs/apk/debug/composeApp-debug.apk`.
 - Copy the APK to the phone and open it. You'll need to allow "Install unknown apps" for your file manager.
+
+## Web
+To run it locally with a development server:
+```
+gradlew :composeApp:wasmJsBrowserDevelopmentRun
+```
+To build the site, run `gradlew :composeApp:wasmJsBrowserDistribution`. The files are written to `composeApp/build/dist/wasmJs/productionExecutable` and can be put on any static web host. They must be served over HTTP; opening `index.html` directly from disk doesn't work.
+
+The site is compiled to WebAssembly (Kotlin/Wasm), so it needs a browser with WebAssembly garbage collection, such as Chrome or Edge 119+, Firefox 120+ or Safari 18.2+. Each tab gets its own online identity, so two tabs can play each other.
 
 ## Desktop
 ```
@@ -63,7 +73,7 @@ To publish the first release, create and push a version tag on the commit you wa
 git tag v1.0.0
 git push origin v1.0.0
 ```
-The workflow builds all four platforms and creates a GitHub Release with the resulting files. The simulator app is for the iOS Simulator; the unsigned IPA cannot be installed on a real iPhone until it is signed.
+The workflow builds every platform and creates a GitHub Release with the resulting files. The simulator app is for the iOS Simulator; the unsigned IPA cannot be installed on a real iPhone until it is signed.
 
 **Run the CI build in the Simulator (on a Mac):**
 ```
@@ -75,6 +85,14 @@ xcrun simctl launch booted github.shkesar.tictactoe
 
 **Run on a real iPhone:** the app has to be signed.
 - **With a Mac:** run `cd iosApp && xcodegen generate && open iosApp.xcodeproj`. Select your Apple ID team under *Signing & Capabilities*, plug in the phone and press Run. A free Apple ID works, but the install expires after 7 days.
+- **From the command line:** find the phone's identifier with `xcrun devicectl list devices`, then run:
+  ```
+  cd iosApp && xcodegen generate
+  xcodebuild -project iosApp.xcodeproj -scheme iosApp -configuration Release \
+    -destination 'generic/platform=iOS' -derivedDataPath build \
+    DEVELOPMENT_TEAM=<team id> CODE_SIGN_STYLE=Automatic -allowProvisioningUpdates build
+  xcrun devicectl device install app --device <identifier> build/Build/Products/Release-iphoneos/TicTacToe.app
+  ```
 - **From CI:** you need a paid Apple Developer account. Store a signing certificate and provisioning profile as GitHub secrets, then change the `xcodebuild` step to archive and export an `.ipa`.
 
 ## Online play

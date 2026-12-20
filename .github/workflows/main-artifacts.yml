@@ -1,6 +1,6 @@
 name: Main branch artifacts
 
-# Builds Android, iOS, macOS and Windows on main/master pushes and version tags.
+# Builds Android, web, iOS, macOS and Windows on main/master pushes and version tags.
 # Merging a release/v* PR into main/master also publishes a GitHub Release.
 on:
   push:
@@ -60,6 +60,48 @@ jobs:
         with:
           name: TicTacToe-android-release-unsigned-${{ env.REF_NAME }}
           path: composeApp/build/outputs/apk/release/*.apk
+          if-no-files-found: error
+          retention-days: 30
+
+  web:
+    name: Web (static site)
+    if: >-
+      github.event_name != 'pull_request' ||
+      (github.event.pull_request.merged == true &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      startsWith(github.event.pull_request.head.ref, 'release/v'))
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.sha }}
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v5
+
+      - name: Branch name
+        run: echo "REF_NAME=${SOURCE_REF_NAME//\//-}" >> "$GITHUB_ENV"
+
+      - name: Build web app
+        run: |
+          chmod +x gradlew
+          ./gradlew :composeApp:wasmJsBrowserDistribution
+
+      - name: Package site
+        run: |
+          mkdir -p out
+          (cd composeApp/build/dist/wasmJs/productionExecutable && \
+            zip -qr "$GITHUB_WORKSPACE/out/TicTacToe-web.zip" .)
+
+      - name: Upload web build
+        uses: actions/upload-artifact@v5
+        with:
+          name: TicTacToe-web-${{ env.REF_NAME }}
+          path: out/TicTacToe-web.zip
           if-no-files-found: error
           retention-days: 30
 
@@ -278,7 +320,7 @@ jobs:
       github.event.pull_request.merged == true &&
       github.event.pull_request.head.repo.full_name == github.repository &&
       startsWith(github.event.pull_request.head.ref, 'release/v'))
-    needs: [android, ios-simulator, ios-device, macos, windows]
+    needs: [android, web, ios-simulator, ios-device, macos, windows]
     runs-on: ubuntu-latest
     permissions:
       contents: write

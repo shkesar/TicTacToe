@@ -1,6 +1,6 @@
 # TicTacToe Codebase
 
-A fully-featured Tic-Tac-Toe game built with **Compose Multiplatform**, featuring a dark neon aesthetic, three AI difficulty levels, animations, and haptic feedback. Runs on Android, Desktop (JVM), and iOS.
+A fully-featured Tic-Tac-Toe game built with **Compose Multiplatform**, featuring a dark neon aesthetic, three AI difficulty levels, animations, and haptic feedback. Runs on Android, iOS, web (Kotlin/Wasm), and Desktop (JVM).
 
 ## Project Structure
 
@@ -27,6 +27,7 @@ composeApp/
 │   ├── androidMain/kotlin/...                          # Android entry point + Platform.android.kt (SharedPreferences, AudioTrack)
 │   ├── desktopMain/kotlin/...                          # JVM/Desktop entry point + Platform.desktop.kt (java.util.prefs, javax.sound)
 │   ├── iosMain/kotlin/...                              # iOS entry point + Platform.ios.kt (NSUserDefaults, AVAudioPlayer)
+│   ├── wasmJsMain/kotlin/...                           # Web entry point + Platform.wasmJs.kt (localStorage, HTML Audio); resources/index.html
 │   └── commonTest/kotlin/...                           # Shared tests
 ├── build.gradle.kts
 ├── README.md
@@ -234,6 +235,7 @@ Dark neon color palette:
 
 - **Android:** Compile with `./gradlew assembleDebug` or use Android Studio
 - **Desktop:** Direct JVM execution (shown above)
+- **Web:** `./gradlew :composeApp:wasmJsBrowserDevelopmentRun`; static site via `:composeApp:wasmJsBrowserDistribution`. Single-threaded, so `Dispatchers.Default` work (AI, solver) runs on the UI thread
 - **iOS:** Build with Xcode (Compose Multiplatform integration)
 
 ## Key Dependencies
