@@ -58,6 +58,7 @@ struct MobileGameView: View {
                     NativeGameBoard(snapshot: model.snapshot, onPlay: model.play)
                         .frame(maxWidth: 440)
                     Text(model.snapshot.status)
+                        .accessibilityAddTraits(.updatesFrequently)
                         .font(.title3.weight(.bold))
                         .foregroundStyle(.primary)
                         .multilineTextAlignment(.center)
@@ -81,6 +82,10 @@ struct MobileGameView: View {
                             .accessibilityLabel("Settings")
                     }
                 }
+            }
+            .onChange(of: model.snapshot.status) { status in
+                // Read turn changes and results aloud as they happen.
+                UIAccessibility.post(notification: .announcement, argument: status)
             }
             .onChange(of: model.snapshot.hapticSequence) { _ in
                 guard model.snapshot.hapticsEnabled else { return }
@@ -108,7 +113,9 @@ struct MobileGameView: View {
         )) {
             Text("vs AI").tag("VS_AI")
             Text("2 Players").tag("TWO_PLAYER")
-            Text("Online").tag("ONLINE")
+            if model.snapshot.firebaseConfigured {
+                Text("Online").tag("ONLINE")
+            }
         }
         .pickerStyle(.segmented)
         .accessibilityLabel("Game mode")
@@ -206,7 +213,7 @@ private struct OnlineRoomControls: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             if !snapshot.firebaseConfigured {
-                Text("Configure Firebase to enable online rooms.")
+                Text("Online play isn't available.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             } else if snapshot.roomCode.isEmpty {
@@ -336,9 +343,20 @@ private struct NativeGameBoard: View {
             }
         }
         .buttonStyle(.plain)
+        .accessibilityLabel(cellLabel(index: index, player: player))
         .disabled(!legal)
         .opacity(dimmed ? 0.35 : 1)
         .animation(.easeInOut(duration: 0.2), value: player)
+    }
+
+    /// What VoiceOver says for a cell, e.g. "Board 4, Row 2, column 3, X". Matches cellLabel() in GameBoard.kt.
+    private func cellLabel(index: Int, player: String?) -> String {
+        let ultimate = snapshot.variant == "ULTIMATE"
+        let cell = ultimate ? index % 9 : index
+        var label = "Row \(cell / 3 + 1), column \(cell % 3 + 1), \(player ?? "empty")"
+        if ultimate { label = "Board \(index / 9 + 1), " + label }
+        if !ultimate && index == Int(snapshot.vanishingCell) { label += ", disappears on your next move" }
+        return label
     }
 
     private func boardIsActive(_ board: Int) -> Bool {
@@ -467,6 +485,11 @@ private struct GameSettingsView: View {
                         get: { model.snapshot.hapticsEnabled },
                         set: { _ in model.toggleHaptics() }
                     ))
+                }
+                if let privacyPolicy = URL(string: FirebaseConfigKt.PRIVACY_POLICY_URL) {
+                    Section {
+                        Link("Privacy Policy", destination: privacyPolicy)
+                    }
                 }
             }
             .navigationTitle("Settings")

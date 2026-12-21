@@ -30,13 +30,13 @@ fun OnlineControls(
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         if (!FirebaseConfig.isConfigured) {
             Text(
-                "Online play needs FirebaseConfig.API_KEY and DATABASE_URL. See README setup.",
+                "Online play isn't available.",
                 color = Neon.Muted,
                 fontWeight = FontWeight.Medium,
             )
         } else if (roomCode.isBlank()) {
             if (busy) {
-                Text("Connecting to Firebase…", color = Neon.Muted)
+                Text("Connecting…", color = Neon.Muted)
             } else {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     PillButton("Create room", onClick = onCreateRoom, primary = true)

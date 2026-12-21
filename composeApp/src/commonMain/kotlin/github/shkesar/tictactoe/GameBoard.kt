@@ -47,6 +47,9 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
@@ -95,6 +98,9 @@ private fun SingleBoard(state: GameState, onTap: (Int) -> Unit, modifier: Modifi
                             winning = line?.contains(i) == true,
                             dimmed = line != null && i !in line,
                             vanishing = i == vanishing,
+                            label = cellLabel(row, col, state.board[i]) +
+                                (if (i == vanishing) ", disappears on your next move" else "") +
+                                (if (line?.contains(i) == true) ", winning line" else ""),
                             onClick = { onTap(i) },
                             modifier = Modifier.weight(1f).fillMaxHeight(),
                         )
@@ -114,6 +120,7 @@ private fun Tile(
     winning: Boolean,
     dimmed: Boolean,
     vanishing: Boolean,
+    label: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -149,7 +156,8 @@ private fun Tile(
             .clip(shape)
             .background(if (winning) Neon.TileWin else Neon.Tile)
             .border(2.dp, if (winning) Neon.Gold else Neon.Hairline, shape)
-            .clickable(interactionSource = interaction, indication = null, onClick = onClick),
+            .clickable(interactionSource = interaction, indication = null, role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) {
         // Marks draw themselves in; when one is removed it fades and shrinks away.
@@ -321,6 +329,7 @@ private fun MiniBoard(
                             player = game.cells[i],
                             last = game.last == i,
                             faded = closed,
+                            label = "Board ${b + 1}, " + cellLabel(row, col, game.cells[i]),
                             onClick = { onTap(i) },
                             modifier = Modifier.weight(1f).fillMaxHeight(),
                         )
@@ -335,7 +344,14 @@ private fun MiniBoard(
 }
 
 @Composable
-private fun MiniCell(player: Player?, last: Boolean, faded: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+private fun MiniCell(
+    player: Player?,
+    last: Boolean,
+    faded: Boolean,
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val shape = RoundedCornerShape(6.dp)
     val alpha by animateFloatAsState(if (faded) 0.3f else 1f, tween(300), label = "cellFade")
     Box(
@@ -344,9 +360,14 @@ private fun MiniCell(player: Player?, last: Boolean, faded: Boolean, onClick: ()
             .clip(shape)
             .background(Neon.Tile)
             .border(1.dp, if (last && player != null) player.color.copy(alpha = 0.8f) else Neon.Hairline, shape)
-            .clickable(remember { MutableInteractionSource() }, indication = null, onClick = onClick),
+            .clickable(remember { MutableInteractionSource() }, indication = null, role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) {
         if (player != null) Mark(player, Modifier.fillMaxSize(0.62f))
     }
 }
+
+/** What a screen reader says for a cell, e.g. "Row 2, column 3, X". */
+internal fun cellLabel(row: Int, col: Int, player: Player?): String =
+    "Row ${row + 1}, column ${col + 1}, ${player?.name ?: "empty"}"

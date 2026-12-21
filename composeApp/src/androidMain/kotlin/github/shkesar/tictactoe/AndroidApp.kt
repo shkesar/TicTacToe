@@ -42,6 +42,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -69,6 +73,7 @@ fun AndroidApp() {
     var statsVariant by rememberSaveable { mutableStateOf(Variant.CLASSIC.name) }
     var confirmReset by rememberSaveable { mutableStateOf(false) }
     val clipboard = LocalClipboardManager.current
+    val uriHandler = LocalUriHandler.current
     val haptics = LocalHapticFeedback.current
 
     DisposableEffect(session, listener) {
@@ -112,9 +117,9 @@ fun AndroidApp() {
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     ChoiceRow(
-                        labels = Mode.entries.map { it.label },
-                        selected = Mode.entries.indexOfFirst { it.name == snapshot.mode },
-                        onSelect = { session.selectMode(Mode.entries[it].name) },
+                        labels = availableModes.map { it.label },
+                        selected = availableModes.indexOfFirst { it.name == snapshot.mode },
+                        onSelect = { session.selectMode(availableModes[it].name) },
                     )
 
                     TextButton(onClick = { setupExpanded = !setupExpanded }) {
@@ -160,7 +165,13 @@ fun AndroidApp() {
                             modifier = Modifier.fillMaxSize(),
                         )
                     }
-                    Text(snapshot.status, color = Neon.Text, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                    Text(
+                        snapshot.status,
+                        Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                        color = Neon.Text,
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         if (snapshot.mode != Mode.ONLINE.name || (snapshot.onlineReady && snapshot.isOver)) {
                             Button(onClick = session::newRound) { Text("New round") }
@@ -193,6 +204,7 @@ fun AndroidApp() {
                         label = { Text("Haptics ${if (snapshot.hapticsEnabled) "on" else "off"}") },
                     )
                 }
+                TextButton(onClick = { uriHandler.openUri(PRIVACY_POLICY_URL) }) { Text("Privacy policy") }
                 TextButton(onClick = { showSettings = false }) { Text("Done") }
             }
         }
@@ -302,7 +314,7 @@ private fun OnlinePanel(
     Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Neon.Card)) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             when {
-                !snapshot.firebaseConfigured -> Text("Configure Firebase to enable online rooms.", color = Neon.Muted)
+                !snapshot.firebaseConfigured -> Text("Online play isn't available.", color = Neon.Muted)
                 snapshot.roomCode.isBlank() -> {
                     Button(
                         onClick = onCreate,
