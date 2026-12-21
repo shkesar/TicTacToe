@@ -2,13 +2,17 @@
 
 A fully-featured Tic-Tac-Toe game built with **Compose Multiplatform**, featuring a dark neon aesthetic, three AI difficulty levels, animations, and haptic feedback. Runs on Android, iOS, web (Kotlin/Wasm), and Desktop (JVM).
 
+Game rules, AI, stats, sound and online rooms are shared Kotlin. The screens are not: desktop and web share the Compose Multiplatform screen in `App.kt`, Android has its own Jetpack Compose screen (`AndroidApp.kt`), and iPhone has a SwiftUI screen (`iosApp/iosApp/MobileGameView.swift`). Both mobile screens drive the game through `MobileGameSession`. A UI change usually has to be made in up to three places.
+
 ## Project Structure
 
 ```
 composeApp/
 ├── src/
 │   ├── commonMain/kotlin/github/shkesar/tictactoe/    # Shared logic
-│   │   ├── App.kt                                      # Main Compose UI
+│   │   ├── App.kt                                      # Compose screen for desktop and web
+│   │   ├── MobileGameSession.kt                        # Game controller + snapshots for the Android and iPhone screens
+│   │   ├── GameBackground.kt                           # Animated neon background (Compose; redrawn in SwiftUI for iPhone)
 │   │   ├── GameState.kt                                # Game state & logic
 │   │   ├── GameBoard.kt                                # Board UI & animations
 │   │   ├── Board.kt                                    # Game board model
@@ -24,9 +28,9 @@ composeApp/
 │   │   ├── Sound.kt                                    # Synthesised sound effects + WAV encoding
 │   │   ├── Platform.kt                                 # expect: key-value store, sound player, hasHaptics
 │   │   └── Theme.kt                                    # Neon color palette
-│   ├── androidMain/kotlin/...                          # Android entry point + Platform.android.kt (SharedPreferences, AudioTrack)
+│   ├── androidMain/kotlin/...                          # MainActivity, AndroidApp.kt (native screen), Platform.android.kt (SharedPreferences, AudioTrack)
 │   ├── desktopMain/kotlin/...                          # JVM/Desktop entry point + Platform.desktop.kt (java.util.prefs, javax.sound)
-│   ├── iosMain/kotlin/...                              # iOS entry point + Platform.ios.kt (NSUserDefaults, AVAudioPlayer)
+│   ├── iosMain/kotlin/...                              # Platform.ios.kt (NSUserDefaults, AVAudioPlayer); MainViewController.kt is no longer used by the app
 │   ├── wasmJsMain/kotlin/...                           # Web entry point + Platform.wasmJs.kt (localStorage, HTML Audio); resources/index.html
 │   └── commonTest/kotlin/...                           # Shared tests
 ├── build.gradle.kts
@@ -34,6 +38,9 @@ composeApp/
 ├── build.gradle.kts                                    # Root build config
 ├── settings.gradle.kts                                 # Multiplatform setup
 └── gradle/wrapper/                                     # Gradle distribution
+iosApp/
+├── project.yml                                         # XcodeGen spec; iosApp.xcodeproj is generated and gitignored
+└── iosApp/                                             # iOSApp.swift → ContentView → MobileGameView.swift (SwiftUI screen)
 
 Requires: JDK 21, Kotlin 2.0+, Compose Multiplatform
 ```
@@ -47,7 +54,7 @@ Requires: JDK 21, Kotlin 2.0+, Compose Multiplatform
 Manages all mutable game state using Compose's `mutableStateOf`. Observable by the UI and automatically saved/restored via `Saver`.
 
 **Properties:**
-- `mode: Mode` - VS_AI or TWO_PLAYER
+- `mode: Mode` - VS_AI, TWO_PLAYER or ONLINE
 - `difficulty: Difficulty` - EASY, MEDIUM, or HARD (AI only)
 - `variant: Variant` - CLASSIC, INFINITE (each player keeps at most 3 marks; a 4th removes their oldest) or ULTIMATE (9 small boards; your cell picks the opponent's board)
 - `game: Game` - the game in progress: a `Position` (Classic/Infinite) or an `UltimatePosition`. `position` is `game as? Position`; `board` is the 3x3 board (empty in Ultimate)
@@ -56,7 +63,8 @@ Manages all mutable game state using Compose's `mutableStateOf`. Observable by t
 - `round` - Increments on each new round (triggers LaunchedEffect restarts)
 
 **Methods:**
-- `play(index): Boolean` - Place a mark and handle win/draw logic; returns true if this move ended the round
+- `play(index): Boolean` - Place a mark and handle win/draw logic; returns true if this move ended the round. Refuses moves during the AI's turn
+- `playAiMove(index): Boolean` - The AI's way in: only accepted while `isAiTurn`
 - `newRound()` - Reset board and increment round counter
 - `resetScores()` - Clear all scores and start fresh
 - `selectMode(m)` - Switch between vs AI / 2-player (resets scores)
@@ -132,7 +140,7 @@ Ultimate: `UltimateAI.hard` - negamax with alpha-beta and iterative deepening un
 
 **Function:** `App()`
 
-Entry point for Compose. Sets up:
+The screen for desktop and web (`desktopMain/main.kt`, `wasmJsMain/main.kt`). Not used on Android or iPhone. Draws `AnimatedGameBackground` behind:
 - **Title:** Glowing "TIC · TAC · TOE" with cyan-magenta gradient
 - **Mode toggle:** vs AI / 2 Players (via `SegmentedControl`)
 - **Rules toggle:** Classic / Infinite / Ultimate (compact `SegmentedControl`)
@@ -142,6 +150,20 @@ Entry point for Compose. Sets up:
 - **Status text:** Animated message (Your turn / AI is thinking / You win / etc.)
 - **Buttons:** New Round (primary style) and Reset Score
 - **Chips:** Sound on/off, Haptics on/off (hidden on desktop), Stats (opens `StatsPanel`)
+
+### Mobile screens (`MobileGameSession.kt`, `AndroidApp.kt`, `MobileGameView.swift`)
+
+Android and iPhone don't use `App()`. They share `MobileGameSession`, which does everything `App()` does outside drawing: AI turns (computed on `Dispatchers.Default`, at least 450ms), sounds, stats via `Prefs.recordRound`, Infinite solver warm-up and online rooms. All moves go through its private `playMove()`.
+
+- **State out:** the session pushes an immutable `MobileGameSnapshot` to every `MobileGameObserver` after each change (`publish()`). Values are Swift-friendly: enums as names (`"VS_AI"`, `"X"`), `-1` instead of null for `activeBoard`/`lastCell`/`vanishingCell`, and index getters (`cellAt`, `statsRowAt`) because Swift can't read Kotlin lists easily.
+- **Actions in:** methods take enum names as strings, e.g. `selectMode("TWO_PLAYER")`. In Swift, `newRound()` is exposed as `doNewRound()` (Kotlin/Native renames `new…` methods).
+- **Haptics:** the session only bumps `hapticSequence` and sets `hapticKind` (`"move"` / `"win"`); each screen watches the counter and fires its own haptic.
+- **Lifetime:** call `close()` when the screen goes away. Android does this in a `DisposableEffect`; iPhone in `MobileGameModel.deinit`.
+- **Adding a setting or field:** add it to `MobileGameSnapshot` and the session, then to both `AndroidApp.kt` and `MobileGameView.swift`.
+
+**Android (`AndroidApp.kt`):** Material 3 screen inside a `Scaffold`, with settings and stats in `ModalBottomSheet`s. It reuses the shared `GameBoard`, passing `session.gameState`. `GameState` is kept with `rememberSaveable`, so a game survives rotation and process death.
+
+**iPhone (`MobileGameView.swift`):** SwiftUI screen with its own board (`NativeGameBoard`) and its own copy of the background (`AnimatedGameBackground`, 30 fps, still when Reduce Motion is on). Keep that background in step with `GameBackground.kt`. Colours are a private `Color` extension at the bottom of the file, not `Neon`. A game in progress is not restored after the app is killed.
 
 ### Settings, stats & sound (`Stats.kt`, `Sound.kt`, `Platform.kt`)
 
@@ -215,8 +237,8 @@ Dark neon color palette:
 3. **Human play:** Click tile → `onTap(index)` → `state.play(index)`
    - `play()` updates board, checks for win/draw, switches player
 4. **AI turn:** `isAiTurn` becomes true
-   - `LaunchedEffect` in `App` waits 450ms (UI feedback: "AI is thinking…")
-   - Calls `playAiMove()` → `AI.forDifficulty()` → chooses move → `play()`
+   - `LaunchedEffect` in `App` (desktop/web) or `scheduleAi()` in `MobileGameSession` (Android/iPhone) computes the move and waits at least 450ms ("AI is thinking…")
+   - `AI.forDifficulty()` chooses the move → `GameState.playAiMove()`
 5. **Win/draw:** Game ends, scores update, marks dim, animation triggers
 6. **New round:** Reset board, keep scores, increment round counter
 7. **Reset:** Clear all scores, restart game
@@ -233,10 +255,10 @@ Dark neon color palette:
 
 ### Platforms
 
-- **Android:** Compile with `./gradlew assembleDebug` or use Android Studio
+- **Android:** Compile with `./gradlew assembleDebug` or use Android Studio (needs `ANDROID_HOME` or `sdk.dir` in `local.properties`)
 - **Desktop:** Direct JVM execution (shown above)
 - **Web:** `./gradlew :composeApp:wasmJsBrowserDevelopmentRun`; static site via `:composeApp:wasmJsBrowserDistribution`. Single-threaded, so `Dispatchers.Default` work (AI, solver) runs on the UI thread
-- **iOS:** Build with Xcode (Compose Multiplatform integration)
+- **iOS:** `cd iosApp && xcodegen generate`, then build in Xcode. The pre-build script compiles the Kotlin `ComposeApp` framework. Regenerate the project after adding or removing Swift files
 
 ## Key Dependencies
 
@@ -261,7 +283,7 @@ JDK 21+ required (uses modern kotlin stdlib).
 
 ## Testing
 
-`UltimateTest.kt` covers Ultimate rules (sending, free choice, board/game wins, encoding, `GameState` enforcement) and AI strength (Medium beats Easy, Hard beats Medium, using a short time budget). `StatsAndSoundTest.kt` covers stats/streaks, persistence through `Prefs`, `play()`'s round-end result, and generated audio. `AITest.kt` validates Classic AI logic; `InfiniteModeTest.kt` covers Infinite rules (oldest mark removed, no draws, save/restore of move order) and AI play (Hard as X always wins).
+`GameStateTest.kt` checks that AI moves are only accepted on the AI's turn. `UltimateTest.kt` covers Ultimate rules (sending, free choice, board/game wins, encoding, `GameState` enforcement) and AI strength (Medium beats Easy, Hard beats Medium, using a short time budget). `StatsAndSoundTest.kt` covers stats/streaks, persistence through `Prefs`, `play()`'s round-end result, and generated audio. `AITest.kt` validates Classic AI logic; `InfiniteModeTest.kt` covers Infinite rules (oldest mark removed, no draws, save/restore of move order) and AI play (Hard as X always wins).
 
 ## Future Enhancement Ideas
 
