@@ -51,12 +51,12 @@ fun OnlineControls(
                 }
             }
         } else {
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Room $roomCode", color = Neon.Cyan, fontWeight = FontWeight.Bold)
                 Text("You are ${player ?: "?"}", color = Neon.Text)
+            }
+            // On their own row: beside the room code they don't fit on a phone-width screen.
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 PillButton("Copy code", onClick = { clipboard.setText(AnnotatedString(roomCode)) })
                 PillButton("Leave", onClick = onLeaveRoom)
             }

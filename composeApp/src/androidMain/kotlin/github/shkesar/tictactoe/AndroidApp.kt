@@ -1,5 +1,6 @@
 package github.shkesar.tictactoe
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,6 +26,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -36,6 +38,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -84,83 +87,87 @@ fun AndroidApp() {
     }
 
     MaterialTheme(colorScheme = darkColorScheme()) {
-        Scaffold(
-            topBar = {
-                TopAppBar(
-                    title = { Text("Tic-Tac-Toe", fontWeight = FontWeight.Bold) },
-                    actions = {
-                        TextButton(onClick = { showStats = true }) { Text("Stats") }
-                        TextButton(onClick = { showSettings = true }) { Text("Settings") }
-                    },
-                )
-            },
-            containerColor = Neon.BgMid,
-        ) { insets ->
-            Column(
-                Modifier
-                    .fillMaxSize()
-                    .padding(insets)
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                ChoiceRow(
-                    labels = Mode.entries.map { it.label },
-                    selected = Mode.entries.indexOfFirst { it.name == snapshot.mode },
-                    onSelect = { session.selectMode(Mode.entries[it].name) },
-                )
-
-                TextButton(onClick = { setupExpanded = !setupExpanded }) {
-                    Text(if (setupExpanded) "Hide game setup" else "Game setup · ${Variant.valueOf(snapshot.variant).label}")
-                }
-                if (setupExpanded) {
-                    ChoiceRow(
-                        labels = Variant.entries.map { it.label },
-                        selected = Variant.entries.indexOfFirst { it.name == snapshot.variant },
-                        onSelect = { session.selectVariant(Variant.entries[it].name) },
+        Box(Modifier.fillMaxSize().background(Neon.background)) {
+            AnimatedGameBackground(Modifier.fillMaxSize())
+            Scaffold(
+                topBar = {
+                    TopAppBar(
+                        colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
+                        title = { Text("Tic-Tac-Toe", fontWeight = FontWeight.Bold) },
+                        actions = {
+                            TextButton(onClick = { showStats = true }) { Text("Stats") }
+                            TextButton(onClick = { showSettings = true }) { Text("Settings") }
+                        },
                     )
-                    if (snapshot.mode == Mode.VS_AI.name) {
+                },
+                containerColor = Color.Transparent,
+            ) { insets ->
+                Column(
+                    Modifier
+                        .fillMaxSize()
+                        .padding(insets)
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    ChoiceRow(
+                        labels = Mode.entries.map { it.label },
+                        selected = Mode.entries.indexOfFirst { it.name == snapshot.mode },
+                        onSelect = { session.selectMode(Mode.entries[it].name) },
+                    )
+
+                    TextButton(onClick = { setupExpanded = !setupExpanded }) {
+                        Text(if (setupExpanded) "Hide game setup" else "Game setup · ${Variant.valueOf(snapshot.variant).label}")
+                    }
+                    if (setupExpanded) {
                         ChoiceRow(
-                            labels = Difficulty.entries.map { it.label },
-                            selected = Difficulty.entries.indexOfFirst { it.name == snapshot.difficulty },
-                            onSelect = { session.selectDifficulty(Difficulty.entries[it].name) },
+                            labels = Variant.entries.map { it.label },
+                            selected = Variant.entries.indexOfFirst { it.name == snapshot.variant },
+                            onSelect = { session.selectVariant(Variant.entries[it].name) },
+                        )
+                        if (snapshot.mode == Mode.VS_AI.name) {
+                            ChoiceRow(
+                                labels = Difficulty.entries.map { it.label },
+                                selected = Difficulty.entries.indexOfFirst { it.name == snapshot.difficulty },
+                                onSelect = { session.selectDifficulty(Difficulty.entries[it].name) },
+                            )
+                        }
+                    }
+
+                    if (snapshot.mode == Mode.ONLINE.name) {
+                        OnlinePanel(
+                            snapshot = snapshot,
+                            onCodeChange = session::setJoiningCode,
+                            onCreate = session::createRoom,
+                            onJoin = session::joinRoom,
+                            onLeave = session::leaveRoom,
+                            onCopy = { clipboard.setText(AnnotatedString(snapshot.roomCode)) },
                         )
                     }
-                }
 
-                if (snapshot.mode == Mode.ONLINE.name) {
-                    OnlinePanel(
-                        snapshot = snapshot,
-                        onCodeChange = session::setJoiningCode,
-                        onCreate = session::createRoom,
-                        onJoin = session::joinRoom,
-                        onLeave = session::leaveRoom,
-                        onCopy = { clipboard.setText(AnnotatedString(snapshot.roomCode)) },
-                    )
-                }
-
-                ScoreRow(snapshot)
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .widthIn(max = 440.dp)
-                        .aspectRatio(1f),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    GameBoard(
-                        state = session.gameState,
-                        onTap = session::play,
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                }
-                Text(snapshot.status, color = Neon.Text, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    if (snapshot.mode != Mode.ONLINE.name || (snapshot.onlineReady && snapshot.isOver)) {
-                        Button(onClick = session::newRound) { Text("New round") }
+                    ScoreRow(snapshot)
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .widthIn(max = 440.dp)
+                            .aspectRatio(1f),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        GameBoard(
+                            state = session.gameState,
+                            onTap = session::play,
+                            modifier = Modifier.fillMaxSize(),
+                        )
                     }
-                    if (snapshot.mode != Mode.ONLINE.name) {
-                        OutlinedButton(onClick = session::resetScores) { Text("Reset score") }
+                    Text(snapshot.status, color = Neon.Text, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        if (snapshot.mode != Mode.ONLINE.name || (snapshot.onlineReady && snapshot.isOver)) {
+                            Button(onClick = session::newRound) { Text("New round") }
+                        }
+                        if (snapshot.mode != Mode.ONLINE.name) {
+                            OutlinedButton(onClick = session::resetScores) { Text("Reset score") }
+                        }
                     }
                 }
             }
