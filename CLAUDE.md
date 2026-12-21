@@ -230,6 +230,15 @@ Dark neon color palette:
 
 **Extension:** `Player.color` returns Cyan for X, Magenta for O
 
+### Release, privacy & online rooms
+
+The app is released free on Google Play, the App Store and GitHub Pages; README › "Releasing to the stores" has the steps. Data handling is promised in four places that must stay in step: `composeApp/src/wasmJsMain/resources/privacy.html`, `iosApp/iosApp/PrivacyInfo.xcprivacy`, `docs/store/forms.md` (Play Data safety / App Store privacy answers) and the code. Don't add analytics, ads, chat or player names without updating all of them.
+
+- `FirebaseConfig.kt`: `availableModes` (Online only when Firebase is configured; use it for every mode picker) and `PRIVACY_POLICY_URL` (linked from every screen's settings).
+- `FirebaseRooms.roomBody()` adds an `updatedAt` server timestamp to every room write. `scripts/cleanup_rooms.py`, run daily by `.github/workflows/cleanup-rooms.yml`, deletes rooms older than 24 hours; the database rules index `updatedAt`.
+- `FirebaseRoomException` messages are shown to players: plain English, no "Firebase" or status codes. Put technical details in the cause (`FirebaseResponseError`).
+- Accessibility: board cells carry labels (`cellLabel()` in `GameBoard.kt`, and the matching `cellLabel` in `MobileGameView.swift`), and status text is announced.
+
 ## Game Flow
 
 1. **Init:** `GameState()` created with defaults (VS_AI, MEDIUM difficulty, empty board)
