@@ -7,3 +7,10 @@ object FirebaseConfig {
     val isConfigured: Boolean
         get() = API_KEY.isNotBlank() && DATABASE_URL.startsWith("https://")
 }
+
+/** The modes offered to players: Online only when Firebase is set up. */
+val availableModes: List<Mode> =
+    Mode.entries.filter { it != Mode.ONLINE || FirebaseConfig.isConfigured }
+
+/** Privacy policy, published with the website (composeApp/src/wasmJsMain/resources/privacy.html). */
+const val PRIVACY_POLICY_URL = "https://shkesar.github.io/TicTacToe/privacy.html"

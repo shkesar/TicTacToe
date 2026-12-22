@@ -7,12 +7,15 @@ import io.ktor.client.plugins.HttpTimeout
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
+import io.ktor.http.content.TextContent
 import io.ktor.http.headersOf
 import io.ktor.utils.io.ByteReadChannel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
@@ -22,12 +25,14 @@ class FirebaseRoomsTest {
     @Test
     fun createsRoomWithAnAnonymousIdentity() = runTest {
         var roomPath = ""
+        var roomBody = ""
         val client = HttpClient(MockEngine { request ->
             if (request.url.host == AUTH_HOST) {
                 respond(authResponse("host-uid"))
             } else {
                 assertEquals(HttpMethod.Put, request.method)
                 roomPath = request.url.encodedPath
+                roomBody = (request.body as TextContent).text
                 respond("", HttpStatusCode.NoContent)
             }
         })
@@ -39,6 +44,10 @@ class FirebaseRoomsTest {
         assertEquals("/rooms/$code.json", roomPath)
         assertEquals("host-uid", room.hostUid)
         assertEquals(Variant.ULTIMATE.name, room.variant)
+        // The server stamps the time, which the room cleanup job relies on.
+        val sent = Json.parseToJsonElement(roomBody).jsonObject
+        assertEquals("""{".sv":"timestamp"}""", sent["updatedAt"].toString())
+        assertEquals("host-uid", sent["hostUid"]?.jsonPrimitive?.content)
         rooms.close()
     }
 

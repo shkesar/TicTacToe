@@ -105,7 +105,40 @@ Online rooms use Firebase Anonymous Authentication and the Realtime Database. To
 
 The Web API key is a public client identifier, not a database password. Do not put a Firebase service-account key or database secret in the app. Keep the published database rules enabled; the rules limit room reads and turns to authenticated room members.
 
+Rooms carry an `updatedAt` server timestamp. The [Clean up online rooms](.github/workflows/cleanup-rooms.yml) workflow runs daily and deletes rooms with no move for 24 hours, as the [privacy policy](composeApp/src/wasmJsMain/resources/privacy.html) promises. It needs the repository secret `FIREBASE_SERVICE_ACCOUNT`: a service account key (JSON) from Firebase console › Project settings › Service accounts. To check it without deleting anything, run the workflow by hand with **Only list stale rooms** ticked.
+
 On Desktop, each running app process gets its own anonymous Firebase identity so multiple local instances can play one another. That identity is kept only for the lifetime of the process; Android and iOS continue to persist it across app restarts.
+
+## Releasing to the stores
+Store copy, screenshots and the answers to the stores' privacy and rating forms are in [`docs/store/`](docs/store/). The privacy policy and support page are published with the website.
+
+**Version:** set `versionName`/`versionCode` in `composeApp/build.gradle.kts` and `MARKETING_VERSION`/`CURRENT_PROJECT_VERSION` in `iosApp/project.yml`. The build number (`versionCode`, `CURRENT_PROJECT_VERSION`) must go up with every upload.
+
+**Website and privacy policy:** in the repository's Settings › Pages, set the source to **GitHub Actions** once. The [Website](.github/workflows/pages.yml) workflow then publishes `https://shkesar.github.io/TicTacToe/` on every push to `master`.
+
+**Firebase rules:** after changing [`firebase/database.rules.json`](firebase/database.rules.json), publish it with `firebase deploy --only database` (or paste it into the console's Rules tab).
+
+**Google Play:**
+1. Create an upload key once and keep it, with its passwords, somewhere safe outside the repository:
+   ```
+   keytool -genkeypair -v -keystore ~/keys/tictactoe-upload.jks -alias upload -keyalg RSA -keysize 2048 -validity 10000
+   ```
+2. Add to `~/.gradle/gradle.properties` (not the project's):
+   ```
+   TICTACTOE_UPLOAD_STORE_FILE=/Users/you/keys/tictactoe-upload.jks
+   TICTACTOE_UPLOAD_STORE_PASSWORD=...
+   TICTACTOE_UPLOAD_KEY_ALIAS=upload
+   TICTACTOE_UPLOAD_KEY_PASSWORD=...
+   ```
+   The same names also work as environment variables. Without them the release build is unsigned.
+3. Build the bundle with `gradlew :composeApp:bundleRelease` and upload `composeApp/build/outputs/bundle/release/composeApp-release.aab` in Play Console. Opt in to Play App Signing, so Google holds the app signing key and this one is only the upload key.
+
+New personal Play accounts must run a closed test with at least 12 testers for 14 days before releasing to production.
+
+**App Store:** builds must come from Xcode 26 or later.
+1. `cd iosApp && xcodegen generate && open iosApp.xcodeproj`
+2. Under *Signing & Capabilities*, pick your team.
+3. Choose *Any iOS Device*, then Product › Archive. In the Organizer, *Distribute App* › *App Store Connect* uploads it to TestFlight.
 
 ## Tests
 ```

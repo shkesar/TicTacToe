@@ -34,6 +34,9 @@ import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import kotlin.random.Random
@@ -128,7 +131,11 @@ data class FirebaseRoom(
     }
 }
 
+/** An online-play failure. [message] is shown to players; technical details go in [cause]. */
 class FirebaseRoomException(message: String, cause: Throwable? = null) : Exception(message, cause)
+
+/** What Firebase actually answered, kept for debugging rather than shown to players. */
+class FirebaseResponseError(val status: Int, val details: String) : Exception("Firebase returned $status: $details")
 
 class FirebaseRooms(
     private val client: HttpClient,
@@ -154,8 +161,8 @@ class FirebaseRooms(
             variant = variant.name,
             game = Game.new(variant).encode(),
         )
-        val response = databaseRequest(code, HttpMethod.Put, json.encodeToString(room))
-        requireSuccess(response)
+        val response = databaseRequest(code, HttpMethod.Put, roomBody(room))
+        requireSuccess(response, "Could not create a room.")
         return code to room
     }
 
@@ -173,7 +180,7 @@ class FirebaseRooms(
         }
         if (room.hostUid == identity.uid) {
             leaveRoom(code, Player.O)
-            throw FirebaseRoomException("You cannot join your own room from the same app identity.")
+            throw FirebaseRoomException("That's your own room. Join it from another device.")
         }
         return code to room
     }
@@ -199,10 +206,10 @@ class FirebaseRooms(
         val identity = auth.identity()
         val expectedUid = if (player == Player.X) room.hostUid else room.guestUid
         if (identity.uid != expectedUid) {
-            throw FirebaseRoomException("This device is no longer a member of that room.")
+            throw FirebaseRoomException("You're no longer in that room.")
         }
-        val response = databaseRequest(code, HttpMethod.Put, json.encodeToString(room))
-        requireSuccess(response)
+        val response = databaseRequest(code, HttpMethod.Put, roomBody(room))
+        requireSuccess(response, "Could not send your move.")
     }
 
     suspend fun leaveRoom(code: String, player: Player) {
@@ -230,12 +237,15 @@ class FirebaseRooms(
                 suspend fun dispatchEvent() {
                     if (eventData.isEmpty()) return
                     if (eventType == "cancel" || eventType == "auth_revoked") {
-                        throw FirebaseRoomException("Firebase closed the room stream: $eventData")
+                        throw FirebaseRoomException(
+                            "Lost the connection to the room.",
+                            FirebaseResponseError(0, "$eventType: $eventData"),
+                        )
                     }
                     val event = try {
                         json.decodeFromString<RoomStreamEvent>(eventData.toString())
                     } catch (error: SerializationException) {
-                        throw FirebaseRoomException("Firebase sent an invalid room update.", error)
+                        throw FirebaseRoomException("The room couldn't be read. Try starting a new room.", error)
                     }
                     onEvent(event.path.trim('/'), event.data)
                     eventType = ""
@@ -273,17 +283,27 @@ class FirebaseRooms(
             }
         }
 
-    private suspend fun requireSuccess(response: HttpResponse, fallback: String = "Firebase request failed.") {
+    private suspend fun requireSuccess(response: HttpResponse, message: String = "Something went wrong. Please try again.") {
         if (response.status.isSuccess()) return
         val details = response.bodyAsText().take(240)
-        throw FirebaseRoomException("$fallback Firebase returned ${response.status.value}: $details")
+        throw FirebaseRoomException(message, FirebaseResponseError(response.status.value, details))
+    }
+
+    /**
+     * The room as JSON plus [UPDATED_AT], a server timestamp. A scheduled job
+     * (.github/workflows/cleanup-rooms.yml) deletes rooms not updated for 24 hours,
+     * which is what the privacy policy promises.
+     */
+    private fun roomBody(room: FirebaseRoom): String {
+        val fields = json.encodeToJsonElement(FirebaseRoom.serializer(), room).jsonObject
+        return JsonObject(fields + (UPDATED_AT to SERVER_TIMESTAMP)).toString()
     }
 
     private fun decodeRoom(value: String): FirebaseRoom {
         val room = try {
             json.decodeFromString<FirebaseRoom>(value)
         } catch (error: SerializationException) {
-            throw FirebaseRoomException("Firebase returned an invalid room.", error)
+            throw FirebaseRoomException("The room couldn't be read. Try starting a new room.", error)
         }
         room.toGameState()
         return room
@@ -291,7 +311,7 @@ class FirebaseRooms(
 
     private fun ensureConfigured() {
         if (apiKey.isBlank() || !databaseUrl.startsWith("https://")) {
-            throw FirebaseRoomException("Set FirebaseConfig.API_KEY and DATABASE_URL, then enable Anonymous Authentication.")
+            throw FirebaseRoomException("Online play isn't available.")
         }
     }
 
@@ -308,6 +328,8 @@ class FirebaseRooms(
 
     private companion object {
         const val ROOM_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+        const val UPDATED_AT = "updatedAt"
+        val SERVER_TIMESTAMP = JsonObject(mapOf(".sv" to JsonPrimitive("timestamp")))
     }
 }
 
@@ -361,7 +383,10 @@ private class FirebaseAnonymousAuth(
         }
         val text = response.bodyAsText()
         if (!response.status.isSuccess()) {
-            throw FirebaseRoomException("Firebase anonymous sign-in failed (${response.status.value}): ${text.take(240)}")
+            throw FirebaseRoomException(
+                "Couldn't start online play. Please try again.",
+                FirebaseResponseError(response.status.value, text.take(240)),
+            )
         }
         val auth = json.decodeFromString<FirebaseAuthResponse>(text)
         return FirebaseIdentity(auth.localId, auth.idToken, auth.refreshToken, auth.expiresIn.toLong())
@@ -381,7 +406,10 @@ private class FirebaseAnonymousAuth(
         }
         val text = response.bodyAsText()
         if (!response.status.isSuccess()) {
-            throw FirebaseRoomException("Firebase token refresh failed (${response.status.value}): ${text.take(240)}")
+            throw FirebaseRoomException(
+                "Couldn't start online play. Please try again.",
+                FirebaseResponseError(response.status.value, text.take(240)),
+            )
         }
         val auth = json.decodeFromString<FirebaseRefreshResponse>(text)
         return FirebaseIdentity(auth.user_id, auth.id_token, auth.refresh_token, auth.expires_in.toLong())
@@ -398,9 +426,9 @@ private suspend fun <T> withFirebaseNetworkErrors(block: suspend () -> T): T =
     } catch (error: CancellationException) {
         throw error
     } catch (error: HttpRequestTimeoutException) {
-        throw FirebaseRoomException("Firebase request timed out.", error)
+        throw FirebaseRoomException("The connection timed out. Please try again.", error)
     } catch (error: IOException) {
-        throw FirebaseRoomException("Could not reach Firebase. Check the network connection.", error)
+        throw FirebaseRoomException("Can't connect. Check your internet connection.", error)
     }
 
 private fun String.encodeQueryParameter(): String =

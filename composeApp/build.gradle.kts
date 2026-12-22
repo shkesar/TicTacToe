@@ -76,18 +76,35 @@ kotlin {
 
 android {
     namespace = "github.shkesar.tictactoe"
-    compileSdk = 34
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "github.shkesar.tictactoe"
         minSdk = 24
-        targetSdk = 34
-        versionCode = 1
-        versionName = "1.0"
+        targetSdk = 36
+        versionCode = 2
+        versionName = "1.1.0"
+    }
+    // Upload key for Google Play (Play App Signing holds the real key). Set these in
+    // ~/.gradle/gradle.properties or as environment variables; never commit them.
+    // Without them the release build is simply left unsigned.
+    fun releaseSecret(name: String): String? =
+        (findProperty(name) as String?) ?: System.getenv(name)
+    val uploadKeystore = releaseSecret("TICTACTOE_UPLOAD_STORE_FILE")
+    signingConfigs {
+        if (uploadKeystore != null) {
+            create("release") {
+                storeFile = file(uploadKeystore)
+                storePassword = releaseSecret("TICTACTOE_UPLOAD_STORE_PASSWORD")
+                keyAlias = releaseSecret("TICTACTOE_UPLOAD_KEY_ALIAS")
+                keyPassword = releaseSecret("TICTACTOE_UPLOAD_KEY_PASSWORD")
+            }
+        }
     }
     buildTypes {
         getByName("release") {
             isMinifyEnabled = false
+            if (uploadKeystore != null) signingConfig = signingConfigs.getByName("release")
         }
     }
     compileOptions {
@@ -102,7 +119,7 @@ compose.desktop {
         nativeDistributions {
             targetFormats(TargetFormat.Msi, TargetFormat.Dmg, TargetFormat.Deb)
             packageName = "TicTacToe"
-            packageVersion = "1.0.0"
+            packageVersion = "1.1.0"
             macOS {
                 bundleID = "github.shkesar.tictactoe"
             }

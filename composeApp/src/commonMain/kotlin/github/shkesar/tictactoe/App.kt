@@ -38,6 +38,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -61,6 +65,7 @@ fun App() {
     val haptics = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
     var showStats by rememberSaveable { mutableStateOf(false) }
+    val uriHandler = LocalUriHandler.current
     var roomCode by remember { mutableStateOf("") }
     var joiningCode by rememberSaveable { mutableStateOf("") }
     var onlinePlayer by remember { mutableStateOf<Player?>(null) }
@@ -237,11 +242,11 @@ fun App() {
                 Title()
 
                 SegmentedControl(
-                    options = Mode.entries.map { it.label },
-                    selected = state.mode.ordinal,
+                    options = availableModes.map { it.label },
+                    selected = availableModes.indexOf(state.mode),
                     compact = true,
                     onSelect = {
-                        val mode = Mode.entries[it]
+                        val mode = availableModes[it]
                         if (state.mode == Mode.ONLINE && mode != Mode.ONLINE) leaveRoom()
                         state.selectMode(mode)
                     },
@@ -322,6 +327,7 @@ fun App() {
                     ToggleChip("Sound", prefs.sound, onClick = prefs::toggleSound)
                     if (hasHaptics) ToggleChip("Haptics", prefs.haptics, onClick = prefs::toggleHaptics)
                     ToggleChip("Stats", on = null, onClick = { showStats = true })
+                    ToggleChip("Privacy", on = null, onClick = { uriHandler.openUri(PRIVACY_POLICY_URL) })
                 }
             }
 
@@ -412,6 +418,8 @@ private fun StatusText(state: GameState, room: FirebaseRoom?) {
     AnimatedContent(
         targetState = status,
         transitionSpec = { fadeIn() togetherWith fadeOut() },
+        // Screen readers announce turn changes and results as they happen.
+        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
         label = "status",
     ) { (text, color) ->
         Text(text, color = color, fontSize = 20.sp, fontWeight = FontWeight.Bold)
