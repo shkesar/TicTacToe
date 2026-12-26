@@ -12,6 +12,12 @@ private final class MobileGameModel: ObservableObject, MobileGameObserver {
         self.session = session
         self.snapshot = session.snapshot
         self.observerID = session.addObserver(observer: self)
+        #if DEBUG
+        // e.g. SIMCTL_CHILD_TICTACTOE_VARIANT=ULTIMATE xcrun simctl launch booted github.shkesar.tictactoe
+        if let variant = ProcessInfo.processInfo.environment["TICTACTOE_VARIANT"] {
+            session.selectVariant(name: variant)
+        }
+        #endif
     }
 
     func onSnapshot(snapshot: MobileGameSnapshot) {
@@ -286,39 +292,78 @@ private struct NativeGameBoard: View {
         }
     }
 
+    /// Nine small boards. Sizes come from the measured width: nested lazy grids
+    /// collapse to tiny boards on a phone, so this lays out fixed-size stacks instead.
     private var ultimateBoard: some View {
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 8) {
-            ForEach(0..<9, id: \.self) { board in
-                ZStack {
-                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 2), count: 3), spacing: 2) {
-                        ForEach(0..<9, id: \.self) { cellIndex in
-                            cell(index: board * 9 + cellIndex, last: snapshot.lastCell == board * 9 + cellIndex)
+        GeometryReader { geometry in
+            let side = min(geometry.size.width, geometry.size.height)
+            let boardGap: CGFloat = 6
+            let boardPadding: CGFloat = 4
+            let cellGap: CGFloat = 2
+            let boardSide = (side - boardGap * 2) / 3
+            let cellSide = (boardSide - boardPadding * 2 - cellGap * 2) / 3
+
+            VStack(spacing: boardGap) {
+                ForEach(0..<3, id: \.self) { boardRow in
+                    HStack(spacing: boardGap) {
+                        ForEach(0..<3, id: \.self) { boardColumn in
+                            miniBoard(boardRow * 3 + boardColumn, cellSide: cellSide, cellGap: cellGap, padding: boardPadding)
+                                .frame(width: boardSide, height: boardSide)
                         }
                     }
-                    if let owner = snapshot.boardOwnerAt(index: Int32(board)) {
-                        Text(owner)
-                            .font(.system(size: 38, weight: .black, design: .rounded))
-                            .foregroundStyle(markColor(owner).opacity(0.82))
-                            .allowsHitTesting(false)
+                }
+            }
+            .frame(width: side, height: side)
+        }
+        .aspectRatio(1, contentMode: .fit)
+    }
+
+    private func miniBoard(_ board: Int, cellSide: CGFloat, cellGap: CGFloat, padding: CGFloat) -> some View {
+        let owner = snapshot.boardOwnerAt(index: Int32(board))
+        let active = boardIsActive(board)
+        let winning = snapshot.isWinningIndex(index: Int32(board))
+        let accent = markColor(snapshot.currentPlayer)
+
+        return ZStack {
+            VStack(spacing: cellGap) {
+                ForEach(0..<3, id: \.self) { row in
+                    HStack(spacing: cellGap) {
+                        ForEach(0..<3, id: \.self) { column in
+                            let index = board * 9 + row * 3 + column
+                            cell(index: index, last: snapshot.lastCell == index)
+                                .frame(width: cellSide, height: cellSide)
+                        }
                     }
                 }
-                .padding(5)
-                .aspectRatio(1, contentMode: .fit)
-                .background(Color.gameCard, in: RoundedRectangle(cornerRadius: 12))
-                .overlay {
-                    RoundedRectangle(cornerRadius: 12)
-                        .stroke(boardIsActive(board) ? .cyan.opacity(0.8) : Color.white.opacity(0.1), lineWidth: boardIsActive(board) ? 2 : 1)
-                }
-                .opacity(snapshot.isWinningIndex(index: Int32(board)) || snapshot.winningLine.isEmpty ? 1 : 0.4)
+            }
+            // A won or full board can't be played, like the Compose board.
+            .opacity(owner != nil || !boardIsOpen(board) ? 0.3 : 1)
+            if let owner {
+                Text(owner)
+                    .font(.system(size: cellSide * 2.2, weight: .black, design: .rounded))
+                    .foregroundStyle(markColor(owner).opacity(0.85))
+                    .allowsHitTesting(false)
             }
         }
+        .padding(padding)
+        .background(winning ? Color.gameWin : Color.gameCard, in: RoundedRectangle(cornerRadius: 10))
+        .overlay {
+            RoundedRectangle(cornerRadius: 10)
+                .stroke(
+                    winning ? Color.yellow : (active ? accent.opacity(0.85) : Color.white.opacity(0.1)),
+                    lineWidth: winning || active ? 2 : 1
+                )
+        }
+        .opacity(winning || snapshot.winningLine.isEmpty ? 1 : 0.4)
     }
 
     private func cell(index: Int, last: Bool) -> some View {
         let player = snapshot.cellAt(index: Int32(index))
-        let winning = snapshot.isWinningIndex(index: Int32(index))
+        let ultimate = snapshot.variant == "ULTIMATE"
+        // In Ultimate the winning line lists small boards, which miniBoard highlights.
+        let winning = !ultimate && snapshot.isWinningIndex(index: Int32(index))
         let legal = snapshot.isLegalMove(index: Int32(index))
-        let dimmed = !snapshot.winningLine.isEmpty && !winning
+        let dimmed = !ultimate && !snapshot.winningLine.isEmpty && !winning
 
         return Button {
             onPlay(index)
@@ -328,7 +373,8 @@ private struct NativeGameBoard: View {
                     .fill(winning ? Color.gameWin : Color.gameTile)
                 if let player {
                     Text(player)
-                        .font(.system(size: snapshot.variant == "ULTIMATE" ? 20 : 54, weight: .black, design: .rounded))
+                        .font(.system(size: ultimate ? 18 : 54, weight: .black, design: .rounded))
+                        .minimumScaleFactor(0.5)
                         .foregroundStyle(markColor(player))
                         .opacity(index == Int(snapshot.vanishingCell) ? 0.4 : 1)
                         .scaleEffect(winning ? 1.05 : 1)
@@ -357,6 +403,12 @@ private struct NativeGameBoard: View {
         if ultimate { label = "Board \(index / 9 + 1), " + label }
         if !ultimate && index == Int(snapshot.vanishingCell) { label += ", disappears on your next move" }
         return label
+    }
+
+    /// A small board is open while it has an empty cell and no owner.
+    private func boardIsOpen(_ board: Int) -> Bool {
+        snapshot.boardOwnerAt(index: Int32(board)) == nil &&
+            (0..<9).contains { snapshot.cellAt(index: Int32(board * 9 + $0)) == nil }
     }
 
     private func boardIsActive(_ board: Int) -> Bool {
