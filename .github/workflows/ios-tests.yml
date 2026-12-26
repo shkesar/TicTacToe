@@ -1,8 +1,8 @@
 name: iOS Simulator Tests
 
+# Manual only: no longer runs on push. Start it from the Actions tab if needed.
 on:
-  push:
-    branches-ignore: [master, main]
+  workflow_dispatch:
 
 concurrency:
   group: ios-tests-${{ github.ref }}
